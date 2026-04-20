@@ -18,16 +18,29 @@ TEST_RUNNER ?= tests/test-runner/test-runner.sh
 TEST_PATH ?= tests
 TESTS ?= $(TEST_PATH)/unit
 
-all: altaid-emu
+all: altaid-emu tools
 
 altaid-emu: $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $(OBJS) $(PLATFORM_LIBS)
+
+# Standalone converter tools (ALTAP001 <-> WAV).  Self-contained -- no
+# dependency on the emu's objects -- so they build independently and
+# unit-test without dragging the emulator in.
+TOOL_BINS := tools/wav2cass tools/cass2wav
+
+tools: $(TOOL_BINS)
+
+tools/wav2cass: tools/wav2cass.c
+	$(CC) $(CFLAGS) -o $@ $<
+
+tools/cass2wav: tools/cass2wav.c
+	$(CC) $(CFLAGS) -o $@ $<
 
 %.o: %.c
 	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
 
 clean:
-	rm -f $(OBJS) altaid-emu
+	rm -f $(OBJS) altaid-emu $(TOOL_BINS)
 
 distclean: clean
 
@@ -37,7 +50,7 @@ dist:
 check-style:
 	./tools/check_style.sh
 
-.PHONY: all clean distclean dist check-style
+.PHONY: all tools clean distclean dist check-style
 
 test-wrapped:
 	@if [ ! -f "$(TEST_RUNNER)" ]; then \
@@ -47,7 +60,7 @@ test-wrapped:
 		echo "  https://github.com/jonruttan/test-runner/archive/refs/heads/main.zip"; \
 		exit 1; \
 	fi
-	@CFLAGS="$(CFLAGS) -g -Og -I./src -I./include -DTESTS" sh "$(TEST_RUNNER)" $(TESTS)
+	@CFLAGS="$(CFLAGS) -g -Og -I./src -I./include -I./tools -DTESTS" sh "$(TEST_RUNNER)" $(TESTS)
 
 test:
 	@WRAPPER=command TESTS=$(TESTS) $(MAKE) test-wrapped
