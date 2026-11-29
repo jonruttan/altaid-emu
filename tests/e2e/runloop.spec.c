@@ -102,19 +102,19 @@ static char *test_runloop_run_ms_zero_treated_as_unlimited(void)
 
 	/*
 	 * --run-ms 0 means "unlimited"; the process must then rely on the
-	 * outer timeout to bound the run. Verify the binary does not exit
-	 * 0 prematurely in this mode (timeout kills with status 124+128
-	 * via /bin/sh signal handling, i.e. non-zero).
+	 * outer alarm to bound the run. Verify the binary does not exit
+	 * 0 prematurely in this mode (SIGALRM ends it, a non-zero status).
+	 * perl's alarm, not timeout(1): macOS has no timeout.
 	 */
 	snprintf(cmd, sizeof(cmd),
-		"timeout 1 ./altaid-emu %s --headless --run-ms 0 --turbo </dev/null",
+		"perl -e 'alarm 1; exec @ARGV' ./altaid-emu %s --headless --run-ms 0 --turbo </dev/null",
 		rom_path);
 
 	rc = helper_system_status(cmd);
 	unlink(rom_path);
 
 	_it_should(
-		"--run-ms 0 does not self-exit (outer timeout required)",
+		"--run-ms 0 does not self-exit (outer alarm required)",
 		0 != rc
 	);
 
@@ -275,9 +275,8 @@ static char *test_stdin_ctrl_p_chord_passes_through_emu(void)
 /*
  * --exit-on-hlt: write a ROM whose first instruction is HLT (0x76) and
  * verify the emu exits fast without depending on --run-ms.  The outer
- * `timeout` is a guard: if the flag fails to break the runloop, the
- * run-ms deadline at 10000 ms would kick in but the timeout will trip
- * first.
+ * alarm is a guard: if the flag fails to break the runloop, the run-ms
+ * deadline at 10000 ms would kick in but the alarm will trip first.
  */
 static int write_hlt_rom(const char *path)
 {
@@ -324,10 +323,10 @@ static char *test_exit_on_hlt_exits_without_run_ms(void)
 
 	/*
 	 * --run-ms 10000 would dominate if --exit-on-hlt didn't work.
-	 * `timeout 1` bounds wall clock; success is exit 0 within that.
+	 * A one-second alarm bounds wall clock; success is exit 0 within that.
 	 */
 	snprintf(cmd, sizeof(cmd),
-		"timeout 1 ./altaid-emu %s --headless --turbo "
+		"perl -e 'alarm 1; exec @ARGV' ./altaid-emu %s --headless --turbo "
 		"--exit-on-hlt --run-ms 10000 </dev/null",
 		rom_path);
 
@@ -394,7 +393,7 @@ static char *test_snapshot_on_port_writes_state_file(void)
 	unlink(state_path);
 
 	snprintf(cmd, sizeof(cmd),
-		"timeout 1 ./altaid-emu %s --headless --turbo "
+		"perl -e 'alarm 1; exec @ARGV' ./altaid-emu %s --headless --turbo "
 		"--exit-on-hlt --snapshot-on-port 0xFE:%s "
 		"--run-ms 100 </dev/null",
 		rom_path, state_path);

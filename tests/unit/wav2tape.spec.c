@@ -286,10 +286,11 @@ static char *test_write_tape_round_trips(void)
 		&& hdr[10] == 0x1E && hdr[11] == 0x00
 	);
 	unsigned char dur[4];
-	fread(dur, 1, 4, f);
+	size_t got = fread(dur, 1, 4, f);
 	_it_should(
 		"first duration round-trips as LE32 (100)",
-		dur[0] == 100 && dur[1] == 0 && dur[2] == 0 && dur[3] == 0
+		4 == got
+		&& dur[0] == 100 && dur[1] == 0 && dur[2] == 0 && dur[3] == 0
 	);
 	fclose(f);
 	unlink(path);
