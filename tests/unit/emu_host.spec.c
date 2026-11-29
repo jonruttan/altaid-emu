@@ -29,7 +29,7 @@ static char *test_emu_host_emu_host_init(void)
 	return NULL;
 }
 
-static char *test_emu_host_cassette_open(void)
+static char *test_emu_host_tape_open(void)
 {
 	return NULL;
 }
@@ -50,7 +50,7 @@ static char *run_tests(void)
 	_run_test(test_emu_host_open_serial_out_file);
 	_run_test(test_emu_host_resolve_serial_dest);
 	_run_test(test_emu_host_emu_host_init);
-	_run_test(test_emu_host_cassette_open);
+	_run_test(test_emu_host_tape_open);
 	_run_test(test_emu_host_emu_host_shutdown);
 	_run_test(test_emu_host_emu_host_epoch_reset);
 	return NULL;

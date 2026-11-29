@@ -77,19 +77,19 @@ const struct Config *cfg)
 
 	(void)setlocale(LC_CTYPE, "");
 
-	/* Cassette attachment is host-facing (file IO). */
-	if (host->cfg.cassette_path) {
-		if (!cassette_open(&core->cas, host->cfg.cassette_path)) {
-			fprintf(stderr, "Failed to open cassette '%s': %s\n",
-			host->cfg.cassette_path, strerror(errno));
-			cassette_free(&core->cas);
+	/* Tape attachment is host-facing (file IO). */
+	if (host->cfg.tape_path) {
+		if (!tape_open(&core->cas, host->cfg.tape_path)) {
+			fprintf(stderr, "Failed to open tape '%s': %s\n",
+			host->cfg.tape_path, strerror(errno));
+			tape_free(&core->cas);
 			goto fail;
 		}
 		core->cas_attached = true;
-		if (host->cfg.cassette_rec)
-		cassette_start_record(&core->cas, 0);
-		else if (host->cfg.cassette_play)
-		cassette_start_play(&core->cas, 0);
+		if (host->cfg.tape_rec)
+		tape_start_record(&core->cas, 0);
+		else if (host->cfg.tape_play)
+		tape_start_play(&core->cas, 0);
 	}
 
 	/* Optional PTY. */
@@ -134,12 +134,12 @@ const struct Config *cfg)
 	}
 	host->ui.state_path[sizeof(host->ui.state_path) - 1] = '\0';
 	host->ui.ram_path[sizeof(host->ui.ram_path) - 1] = '\0';
-	if (host->cfg.cassette_path)
-		strncpy(host->ui.cass_path, host->cfg.cassette_path,
-			sizeof(host->ui.cass_path));
+	if (host->cfg.tape_path)
+		strncpy(host->ui.tape_path, host->cfg.tape_path,
+			sizeof(host->ui.tape_path));
 	else
-		host->ui.cass_path[0] = '\0';
-	host->ui.cass_path[sizeof(host->ui.cass_path) - 1] = '\0';
+		host->ui.tape_path[0] = '\0';
+	host->ui.tape_path[sizeof(host->ui.tape_path) - 1] = '\0';
 
 	if (!host->cfg.headless) {
 		ui_init(&host->ui);
@@ -257,8 +257,8 @@ void emu_host_shutdown(struct EmuHost *host, struct EmuCore *core)
 	}
 
 	if (core->cas_attached)
-	cassette_stop(&core->cas);
-	cassette_free(&core->cas);
+	tape_stop(&core->cas);
+	tape_free(&core->cas);
 }
 
 void emu_host_epoch_reset(struct EmuHost *host, const struct EmuCore *core)

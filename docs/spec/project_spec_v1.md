@@ -29,10 +29,10 @@ V1-GOV-004 (SHOULD; Status: Planned): When a v1.0 requirement is implemented, it
 
 # v1.0 scope
 
-The v1.0 release targets a credible public emulator experience for the Altaid 8800 concept (8080 + panel + memory/I-O board with serial and cassette), with emphasis on:
+The v1.0 release targets a credible public emulator experience for the Altaid 8800 concept (8080 + panel + memory/I-O board with serial and tape), with emphasis on:
 
 - Smooth first-run experience
-- Repeatable serial and cassette workflows
+- Repeatable serial and tape workflows
 - A stable, readable UI (text mode and TUI)
 - Basic confidence in CPU correctness
 - Clear docs and release hygiene
@@ -47,7 +47,7 @@ V1-BLD-005 (SHOULD; Status: Done): A `make dist` or `tools/dist.sh` workflow SHO
 
 # Testing coverage
 
-V1-TST-001 (SHOULD; Status: Done): The repo SHOULD include unit and end-to-end tests covering core subsystems (CPU, serial, cassette, persistence, UI).
+V1-TST-001 (SHOULD; Status: Done): The repo SHOULD include unit and end-to-end tests covering core subsystems (CPU, serial, tape, persistence, UI).
 V1-TST-002 (SHOULD; Status: Done): The testing rollout MUST be tracked as a phased, sliceable plan so progress can resume across sessions without losing context.
 
 ## Test rollout plan (sliceable)
@@ -59,20 +59,20 @@ Each slice should deliver one small, reviewable test increment (one unit test fi
 - V1-TST-101 (Done): Serial init defaults + tick math.
 - V1-TST-102 (Done): Serial RX queue behavior (enqueue/level timing).
 - V1-TST-103 (Done): Serial TX decode (start bit -> emitted byte).
-- V1-TST-104 (Done): Cassette lifecycle (init/stop/status) without file I/O.
+- V1-TST-104 (Done): Tape lifecycle (init/stop/status) without file I/O.
 - V1-TST-105 (Done): State I/O header validation (bad magic/version) using in-memory helpers.
 
 ### Phase 2: Focused CLI e2e checks (fast, deterministic)
 
 - V1-TST-201 (Done): `--help` exits 0 (smoke baseline).
 - V1-TST-202 (Done): `--version` exits 0.
-- V1-TST-203 (Done): Invalid flag combinations exit non-zero with usage (e.g., `--cass-play` without `--cass`).
+- V1-TST-203 (Done): Invalid flag combinations exit non-zero with usage (e.g., `--tape-play` without `--tape`).
 
 ### Phase 3: Subsystem-by-subsystem expansion
 
 - V1-TST-301 (Done): CPU opcode micro-tests (small fixed set).
 - V1-TST-302 (Done): Persistence round-trip (state + RAM) via temp files.
-- V1-TST-303 (Done): Cassette record/play round-trip with known transcript.
+- V1-TST-303 (Done): Tape record/play round-trip with known transcript.
 - V1-TST-304 (Done): UI routing invariants (stdout/stderr separation).
 
 # First-run experience
@@ -92,10 +92,10 @@ V1-ROM-003 (SHOULD; Status: Planned): Documentation SHOULD include "known-good" 
 
 # CPU correctness and confidence
 
-V1-CPU-001 (MUST; Status: Planned): The emulator MUST implement the full Intel 8080 instruction set.
-V1-CPU-002 (MUST; Status: Planned): Flags behavior MUST match the 8080 specification.
+V1-CPU-001 (MUST; Status: Done): The emulator MUST implement the full Intel 8080 instruction set.
+V1-CPU-002 (MUST; Status: Done): Flags behavior MUST match the 8080 specification.
 V1-CPU-003 (SHOULD; Status: Planned): The repo SHOULD include an automated CPU regression test (e.g., exerciser binary + expected pass/fail transcript) runnable in CI.
-V1-CPU-004 (SHOULD; Status: Planned): A `--trace-cpu` or equivalent debug facility SHOULD exist for reporting bugs (at minimum: PC/opcode/logging with optional rate limiting).
+V1-CPU-004 (SHOULD; Status: Done): A `--trace-cpu` or equivalent debug facility SHOULD exist for reporting bugs (at minimum: PC/opcode/logging with optional rate limiting).  Delivered as `--trace-cpu <file>`; bound its size with `--run-ms`.
 
 # Hardware model and memory map
 
@@ -139,13 +139,13 @@ V1-SER-010 (SHOULD; Status: Planned): The repo SHOULD include a small serial sen
 - sending to a PTY path
 and is documented with examples.
 
-# Cassette
+# Tape
 
-V1-CAS-001 (MUST; Status: Planned): The emulator MUST support cassette playback and recording for the supported ROM profile.
-V1-CAS-002 (MUST; Status: Planned): Detaching a cassette while recording MUST auto-stop and save before detach.
-V1-CAS-003 (MUST; Status: Planned): The cassette file format MUST be versioned and specified as a stable external contract.
-V1-CAS-004 (MUST; Status: Planned): Multi-byte cassette file fields MUST use an explicit endianness (little-endian preferred) and MUST NOT depend on host ABI/packing.
-V1-CAS-005 (SHOULD; Status: Planned): Tools SHOULD exist to inspect or summarize a cassette image (header + duration stats) for debugging.
+V1-CAS-001 (MUST; Status: Planned): The emulator MUST support tape playback and recording for the supported ROM profile.
+V1-CAS-002 (MUST; Status: Planned): Detaching a tape while recording MUST auto-stop and save before detach.
+V1-CAS-003 (MUST; Status: Planned): The tape file format MUST be versioned and specified as a stable external contract.
+V1-CAS-004 (MUST; Status: Planned): Multi-byte tape file fields MUST use an explicit endianness (little-endian preferred) and MUST NOT depend on host ABI/packing.
+V1-CAS-005 (SHOULD; Status: Planned): Tools SHOULD exist to inspect or summarize a tape image (header + duration stats) for debugging.
 
 # Persistence (state + RAM)
 
@@ -167,7 +167,7 @@ V1-SAV-005 (SHOULD; Status: Descoped): State file keeps a small
 # Determinism and replay
 
 V1-DET-001 (MUST; Status: Planned): The emulation core MUST be deterministic with respect to its inputs.
-V1-DET-002 (SHOULD; Status: Planned): A "session capture" mode SHOULD exist that records host serial input bytes with tick timestamps and records cassette attach/play/record actions.
+V1-DET-002 (SHOULD; Status: Planned): A "session capture" mode SHOULD exist that records host serial input bytes with tick timestamps and records tape attach/play/record actions.
 V1-DET-003 (SHOULD; Status: Planned): A "session replay" mode SHOULD exist that replays a captured session deterministically to reproduce issues.
 
 # Diagnostics and reporting
@@ -186,7 +186,7 @@ V1-DOC-001 (MUST; Status: Done): README MUST include:
 
 V1-DOC-002 (SHOULD; Status: Planned): README SHOULD include screenshots or an animated GIF of the panel/TUI.
 V1-DOC-003 (SHOULD; Status: Planned): `docs/` SHOULD include a compatibility envelope describing what is and is not modeled.
-V1-DOC-004 (SHOULD; Status: Planned): `docs/` SHOULD include the serial and cassette workflows as step-by-step recipes.
+V1-DOC-004 (SHOULD; Status: Planned): `docs/` SHOULD include the serial and tape workflows as step-by-step recipes.
 
 V1-DOC-005 (SHOULD; Status: Planned): The repo SHOULD provide a concise build troubleshooting section (in README and/or `docs/troubleshooting.md`) that includes copy/paste fixes for:
 - missing compiler / SDK headers

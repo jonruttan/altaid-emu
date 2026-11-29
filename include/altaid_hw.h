@@ -18,7 +18,7 @@
 * IN  0x40 INPUT_PORT:
 *   bits 0..3: IN0..IN3 (panel switch column nibble, active-low)
 *   bit 5    : TIMER_IN (active-low pulse)
-*   bit 6    : CASSETTE_IN (digital level from audio jack comparator)
+*   bit 6    : TAPE_IN (digital level from audio jack comparator)
 *   bit 7    : RXDATA (bit-serial UART)
 *
 * Banking / control latches (OUT):
@@ -27,7 +27,7 @@
 *   0x45 B15      : ROM bank half select (bit0)
 *   0x42 B16, 0x47 B17, 0x43 B18: RAM bank bits (bit0) -> select 1 of 8 x 64K blocks
 *   0x46 TIMER    : enable timer source (bit0)
-*   0x44 CASSETTE : cassette output latch (bit0)
+*   0x44 TAPE : tape output latch (bit0)
 */
 
 enum {
@@ -36,7 +36,7 @@ enum {
 	ALTAID_PORT_ROM_LOW    = 0x41,
 	ALTAID_PORT_B16        = 0x42,
 	ALTAID_PORT_B18        = 0x43,
-	ALTAID_PORT_CASSETTE   = 0x44,
+	ALTAID_PORT_TAPE_OUT   = 0x44,
 	ALTAID_PORT_B15        = 0x45,
 	ALTAID_PORT_TIMER      = 0x46,
 	ALTAID_PORT_B17        = 0x47,
@@ -69,17 +69,17 @@ typedef struct {
 	bool timer_en;
 	bool timer_level;                 /* 1 idle, 0 pulse */
 
-	/* cassette I/O (digital line model)
+	/* tape I/O (digital line model)
 	*
-	* In ALTAID05 the ROM drives the cassette output by writing 0/1 to
-	* OUT 0x44 (CASSETTE). The MIO schematic routes that latch output to the
+	* In ALTAID05 the ROM drives the tape output by writing 0/1 to
+	* OUT 0x44 (tape output latch). The MIO schematic routes that latch output to the
 	* audio I/O jack circuitry.
 	*
-	* The cassette input is a digital level on INPUT_PORT bit 6.
+	* The tape input is a digital level on INPUT_PORT bit 6.
 	*/
-	bool cassette_out_level;           /* driven by OUT 0x44 (bit0) */
-	bool cassette_out_dirty;           /* set when OUT 0x44 written */
-	bool cassette_in_level;            /* sampled into IN 0x40 bit6 */
+	bool tape_out_level;           /* driven by OUT 0x44 (bit0) */
+	bool tape_out_dirty;           /* set when OUT 0x44 written */
+	bool tape_in_level;            /* sampled into IN 0x40 bit6 */
 
 	/* --- multiplexed front panel model ---
 	*
@@ -120,6 +120,17 @@ typedef struct {
 	*/
 	bool     fp_key_down[11];
 	uint64_t fp_key_until[11];        /* auto-release time in CPU ticks */
+
+	/*
+	 * Snapshot-on-port trap (emu-only, --snapshot-on-port <port>:<path>).
+	 * When snapshot_on_port_set is true, every OUT to snapshot_on_port
+	 * raises snapshot_requested; the runloop handles the actual file
+	 * write and clears the flag.  These fields are runtime-only and
+	 * intentionally NOT serialized in the state-file format.
+	 */
+	bool     snapshot_on_port_set;
+	uint8_t  snapshot_on_port;
+	bool     snapshot_requested;
 
 } AltaidHW;
 

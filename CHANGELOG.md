@@ -12,7 +12,7 @@ Maintenance rules (to keep this useful and low-effort):
 ## [Unreleased]
 
 ### Added
-- Project documentation (`docs/`): port map, memory map, cassette notes, fidelity notes, troubleshooting.
+- Project documentation (`docs/`): port map, memory map, tape notes, fidelity notes, troubleshooting.
 - OSS hygiene: `LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, issue templates.
 - CI build workflow (macOS + Linux).
 - Real-time throttling (default) and `--turbo` mode.

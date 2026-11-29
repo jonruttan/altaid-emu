@@ -71,10 +71,10 @@ struct Config {
 	const char	*serial_fd_spec;  /* stdout|stderr */
 	bool		serial_append;
 
-	/* Cassette. */
-	const char	*cassette_path;
-	bool		cassette_play;
-	bool		cassette_rec;
+	/* Tape. */
+	const char	*tape_path;
+	bool		tape_play;
+	bool		tape_rec;
 
 	/* Persistence: parsed --load/--save/--default specs. */
 	struct IoSpec	load_specs[CLI_IO_SPEC_MAX];
@@ -99,6 +99,34 @@ struct Config {
 	 * has run this many milliseconds of CPU time. 0 means "run forever".
 	 */
 	uint32_t	max_run_ms;
+
+	/*
+	 * Exit cleanly as soon as the CPU executes HLT.  Default off
+	 * (preserves the "spin-halt until max_run_ms" behavior).
+	 */
+	bool		exit_on_hlt;
+
+	/*
+	 * Cold-boot baud-select convenience: presses the corresponding
+	 * data switch at tick 0 so the ROM's boot scan picks this rate.
+	 * 0 = unset.  Valid values: 9600 (D7), 19200 (D6), 38400 (D5).
+	 */
+	uint32_t	boot_baud;
+
+	/*
+	 * Mid-run state-snapshot trap.  When set, every OUT to
+	 * snapshot_on_port triggers a state snapshot to
+	 * snapshot_on_port_path.  CPU continues after the snapshot.
+	 */
+	bool		snapshot_on_port_set;
+	uint8_t		snapshot_on_port;
+	const char	*snapshot_on_port_path;
+
+	/*
+	 * CPU trace: one line per instruction, written to this file ("-"
+	 * for stderr).  NULL = no trace.  Large: pair with --run-ms.
+	 */
+	const char	*trace_cpu_path;
 };
 
 void cli_usage(const char *argv0);

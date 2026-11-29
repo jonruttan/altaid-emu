@@ -12,7 +12,7 @@
 #include "emu_host.h"
 
 #include "emu_core.h"
-#include "cassette.h"
+#include "tape.h"
 #include "io.h"
 #include "log.h"
 #include "panel_ansi.h"
@@ -274,7 +274,7 @@ volatile sig_atomic_t *winch_flag)
 						what = "RAM file";
 						break;
 					case UI_PROMPT_CASS_FILE:
-						what = "Cassette file";
+						what = "Tape file";
 						break;
 					default:
 						break;
@@ -291,7 +291,7 @@ volatile sig_atomic_t *winch_flag)
 			}
 
 			/*
-			 * Persistence + cassette operations (Ctrl-P commands).
+			 * Persistence + tape operations (Ctrl-P commands).
 			 * These are serviced synchronously between batches.
 			 */
 			if (host->ui.req_state_save) {
@@ -411,17 +411,17 @@ volatile sig_atomic_t *winch_flag)
 				host->ui.event = true;
 			}
 
-			if (host->ui.req_cass_attach) {
-				const char *p = host->ui.cass_path;
+			if (host->ui.req_tape_attach) {
+				const char *p = host->ui.tape_path;
 
-				host->ui.req_cass_attach = false;
+				host->ui.req_tape_attach = false;
 				if (!p || !p[0]) {
 					const char *msg = "[CASS] attach failed: no path\n";
 					if (tui_active)
 						panel_ansi_serial_feed((const uint8_t *)msg, strlen(msg));
 					else
 						fputs(msg, ui_out ? ui_out : stderr);
-				} else if (!cassette_open(&core->cas, p)) {
+				} else if (!tape_open(&core->cas, p)) {
 					char msg[600];
 					snprintf(msg, sizeof(msg), "[CASS] attach failed: %s\n", p);
 					if (tui_active)
@@ -440,8 +440,8 @@ volatile sig_atomic_t *winch_flag)
 				host->ui.event = true;
 			}
 
-			if (host->ui.req_cass_play) {
-				host->ui.req_cass_play = false;
+			if (host->ui.req_tape_play) {
+				host->ui.req_tape_play = false;
 				if (!core->cas_attached) {
 					const char *msg = "[CASS] No tape attached\n";
 					if (tui_active)
@@ -450,7 +450,7 @@ volatile sig_atomic_t *winch_flag)
 						fputs(msg, ui_out ? ui_out : stderr);
 				} else {
 					const char *msg = "[CASS] Play\n";
-					cassette_start_play(&core->cas, core->ser.tick);
+					tape_start_play(&core->cas, core->ser.tick);
 					if (tui_active)
 						panel_ansi_serial_feed((const uint8_t *)msg, strlen(msg));
 					else
@@ -459,8 +459,8 @@ volatile sig_atomic_t *winch_flag)
 				host->ui.event = true;
 			}
 
-			if (host->ui.req_cass_rec) {
-				host->ui.req_cass_rec = false;
+			if (host->ui.req_tape_rec) {
+				host->ui.req_tape_rec = false;
 				if (!core->cas_attached) {
 					const char *msg = "[CASS] No tape attached\n";
 					if (tui_active)
@@ -469,7 +469,7 @@ volatile sig_atomic_t *winch_flag)
 						fputs(msg, ui_out ? ui_out : stderr);
 				} else {
 					const char *msg = "[CASS] Record\n";
-					cassette_start_record(&core->cas, core->ser.tick);
+					tape_start_record(&core->cas, core->ser.tick);
 					if (tui_active)
 						panel_ansi_serial_feed((const uint8_t *)msg, strlen(msg));
 					else
@@ -478,10 +478,10 @@ volatile sig_atomic_t *winch_flag)
 				host->ui.event = true;
 			}
 
-			if (host->ui.req_cass_stop) {
+			if (host->ui.req_tape_stop) {
 				const char *msg = "[CASS] Stop\n";
-				host->ui.req_cass_stop = false;
-				cassette_stop(&core->cas);
+				host->ui.req_tape_stop = false;
+				tape_stop(&core->cas);
 				if (tui_active)
 					panel_ansi_serial_feed((const uint8_t *)msg, strlen(msg));
 				else
@@ -489,8 +489,8 @@ volatile sig_atomic_t *winch_flag)
 				host->ui.event = true;
 			}
 
-			if (host->ui.req_cass_rewind) {
-				host->ui.req_cass_rewind = false;
+			if (host->ui.req_tape_rewind) {
+				host->ui.req_tape_rewind = false;
 				if (!core->cas_attached) {
 					const char *msg = "[CASS] No tape attached\n";
 					if (tui_active)
@@ -499,7 +499,7 @@ volatile sig_atomic_t *winch_flag)
 						fputs(msg, ui_out ? ui_out : stderr);
 				} else {
 					const char *msg = "[CASS] Rewind\n";
-					cassette_rewind(&core->cas);
+					tape_rewind(&core->cas);
 					if (tui_active)
 						panel_ansi_serial_feed((const uint8_t *)msg, strlen(msg));
 					else
@@ -508,8 +508,8 @@ volatile sig_atomic_t *winch_flag)
 				host->ui.event = true;
 			}
 
-			if (host->ui.req_cass_ff) {
-				host->ui.req_cass_ff = false;
+			if (host->ui.req_tape_ff) {
+				host->ui.req_tape_ff = false;
 				if (!core->cas_attached) {
 					const char *msg = "[CASS] No tape attached\n";
 					if (tui_active)
@@ -518,7 +518,7 @@ volatile sig_atomic_t *winch_flag)
 						fputs(msg, ui_out ? ui_out : stderr);
 				} else {
 					const char *msg = "[CASS] Fast-forward 10s\n";
-					cassette_ff(&core->cas, 10, core->ser.tick);
+					tape_ff(&core->cas, 10, core->ser.tick);
 					if (tui_active)
 						panel_ansi_serial_feed((const uint8_t *)msg, strlen(msg));
 					else
@@ -527,15 +527,15 @@ volatile sig_atomic_t *winch_flag)
 				host->ui.event = true;
 			}
 
-			if (host->ui.req_cass_save) {
-				host->ui.req_cass_save = false;
+			if (host->ui.req_tape_save) {
+				host->ui.req_tape_save = false;
 				if (!core->cas_attached) {
 					const char *msg = "[CASS] No tape attached\n";
 					if (tui_active)
 						panel_ansi_serial_feed((const uint8_t *)msg, strlen(msg));
 					else
 						fputs(msg, ui_out ? ui_out : stderr);
-				} else if (!cassette_save(&core->cas)) {
+				} else if (!tape_save(&core->cas)) {
 					const char *msg = "[CASS] save failed\n";
 					if (tui_active)
 						panel_ansi_serial_feed((const uint8_t *)msg, strlen(msg));
@@ -564,6 +564,29 @@ volatile sig_atomic_t *winch_flag)
 
 		/* Run core for one batch. */
 		emu_core_run_batch(core, batch_cycles);
+
+		/*
+		 * Snapshot-on-port trap: altaid_io_out raises
+		 * snapshot_requested when an OUT to the configured port
+		 * happens.  Persist and clear; CPU keeps running.
+		 */
+		if (core->hw.snapshot_requested) {
+			char err[256];
+			if (!stateio_save_state(core,
+				host->cfg.snapshot_on_port_path,
+				err, sizeof(err))) {
+				log_printf("snapshot-on-port: save failed (%s): %s\n",
+					host->cfg.snapshot_on_port_path, err);
+			}
+			core->hw.snapshot_requested = false;
+		}
+
+		/*
+		 * --exit-on-hlt: break cleanly once the CPU halts.
+		 */
+		if (host->cfg.exit_on_hlt && core->cpu.halted) {
+			break;
+		}
 
 			/* Panel rendering. */
 			if (ansi_live) {

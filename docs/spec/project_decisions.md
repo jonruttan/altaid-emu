@@ -83,7 +83,7 @@ and maintenance.
 - Status: Accepted
 - Context:
   - The primary configuration struct includes emulator-core settings (CPU/baud)
-    and host/UI/integration settings (panel/UI, PTY routing, cassette file paths,
+    and host/UI/integration settings (panel/UI, PTY routing, tape file paths,
     persistence paths, logging).
   - Calling this struct `EmuConfig` would be misleading because it is not solely
     consumed by the emulator core.

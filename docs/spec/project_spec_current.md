@@ -17,16 +17,20 @@ This document is the **single source of truth** for what this repository’s emu
 - Unit coverage includes serial RX queue drop behavior when full.
 - Unit coverage includes serial init defaults and RX frame timing.
 - Unit coverage includes serial RX idle behavior and IRQ latch persistence.
-- Unit coverage includes cassette lifecycle (init/stop/status) without file I/O.
+- Unit coverage includes tape lifecycle (init/stop/status) without file I/O.
 - Unit coverage includes state I/O header validation (bad magic/version).
-- Unit coverage includes CPU opcode micro-tests (small fixed set).
+- Unit coverage includes CPU opcode micro-tests (small fixed set), including
+  the 8080's auxiliary-carry rules, the duplicate undocumented opcodes and
+  interrupt acknowledge timing.
+- Unit coverage includes the core's batch execution, RX interrupt, timer
+  line, TX buffer and trace line format.
 - E2E coverage includes `--help` / `--version` exit-0 checks and invalid flag handling.
 - Unit coverage includes persistence round-trip for state and RAM via temp files.
-- Unit coverage includes cassette record/play round-trip with known transcript.
+- Unit coverage includes tape record/play round-trip with known transcript.
 - Unit coverage includes serial output routing invariants for UI separation.
 
 - **Normative language**: “MUST/SHOULD/MAY” is intentional.
-- **Scope**: emulator behavior + CLI/TUI/panel + cassette + persistence + build/release expectations.
+- **Scope**: emulator behavior + CLI/TUI/panel + tape + persistence + build/release expectations.
 - **Non-goals**: This is not a design doc; it is a behavior contract.
 
 **Project philosophy:** keep the project small and shippable.
@@ -59,7 +63,7 @@ The emulator has two user interaction modes:
 
 ## Determinism and fidelity
 
-- The emulation core MUST be deterministic with respect to its inputs (ROM, serial input stream, cassette image, initial state/RAM image).
+- The emulation core MUST be deterministic with respect to its inputs (ROM, serial input stream, tape image, initial state/RAM image).
 - The emulation core MUST NOT directly depend on host wall-clock time, host scheduling, or terminal rendering.
 - Host-side “real-time pacing” MAY be enabled, but it MUST be optional and MUST NOT alter the internal tick-based emulation state.
 
@@ -109,6 +113,22 @@ Unknown chord bytes are dropped silently.  Binary traffic that
 contains `0x10` should use `--pty` instead of `--serial-in stdin` to
 avoid the prefix machine eating bytes.
 
+## CPU trace
+
+- `--trace-cpu <file>` writes one line per instruction, before it executes,
+  to `<file>` (`-` for stderr):
+
+  ```text
+  <tick> PC=hhhh OP=hh A=hh F=hh BC=hhhh DE=hhhh HL=hhhh SP=hhhh
+  ```
+
+  `<tick>` is the emulated t-state count in decimal, `OP` the opcode at
+  `PC`, and `F` the flag byte as `PUSH PSW` stores it.
+- The trace is deterministic for a given ROM and input, so two builds (or
+  two implementations) can be compared with `diff`.
+- A trace grows by roughly 25 MB per emulated second; pair it with
+  `--run-ms`.
+
 ## Terminal sizing
 
 - TUI mode MUST size itself from the best available terminal size probe.
@@ -137,15 +157,15 @@ Partial RAM form is **load-only**; `--save ram@...` is rejected at CLI parse.
 
 ### Semantics
 
-- “Machine state” MUST include CPU registers/flags, RAM banks, relevant device state (serial RX/TX state, cassette transport state if attached), and emulator tick counters required to resume deterministically.
+- “Machine state” MUST include CPU registers/flags, RAM banks, relevant device state (serial RX/TX state, tape transport state if attached), and emulator tick counters required to resume deterministically.
 - “Full RAM” MUST include all emulated RAM banks and MUST NOT overwrite ROM.
 - A partial RAM load of N bytes at `<bank>.<addr>` MUST overwrite exactly those N bytes and leave the rest of RAM untouched.
 
-## Cassette
+## Tape
 
-- `--cass <path>` attaches a cassette image.
-- `--cass-play` starts playback at tick 0.
-- `--cass-rec` starts recording at tick 0.
+- `--tape <path>` attaches a tape image.
+- `--tape-play` starts playback at tick 0.
+- `--tape-rec` starts recording at tick 0.
 
 # Runtime controls (Ctrl-P commands)
 
@@ -178,9 +198,9 @@ flat offset instead of a full-RAM restore.
 - `Ctrl-P g` : load RAM banks from current RAM filename
 - `Ctrl-P M` : prompt to set RAM filename
 
-## Cassette transport
+## Tape transport
 
-- `Ctrl-P a` : prompt to set/attach cassette filename
+- `Ctrl-P a` : prompt to set/attach tape filename
 - `Ctrl-P P` : play
 - `Ctrl-P R` : record
 - `Ctrl-P K` : stop
@@ -218,7 +238,7 @@ These are *user-facing* checks that SHOULD pass on every release candidate:
 2. `./altaid-emu ROM --ui` opens a stable TUI with statusline always visible.
 3. `--term-rows/--term-cols` overrides probed sizing in TUI.
 4. Ctrl-P help displays fully in TUI and text mode.
-5. Ctrl-P tape commands work with an attached cassette image.
+5. Ctrl-P tape commands work with an attached tape image.
 6. State save/load round-trips deterministically (load -> same behavior, including tick counters if shown).
 7. RAM save/load round-trips (RAM changes visible after load).
 8. PTY mode toggles local input with `--pty-input` or Ctrl-P t.

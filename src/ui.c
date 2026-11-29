@@ -46,8 +46,8 @@ static const char g_help_prefixed[] =
 	"  g     load RAM banks from current RAM file\n"
 	"  M     set RAM filename (prompts)\n"
 	"\n"
-	"Cassette transport:\n"
-	"  a     set/attach cassette filename (prompts)\n"
+	"Tape transport:\n"
+	"  a     set/attach tape filename (prompts)\n"
 	"  P     play\n"
 	"  R     record\n"
 	"  K     stop\n"
@@ -180,11 +180,11 @@ static void prompt_commit(UI *ui)
 			fflush(out_stream());
 		}
 	} else if (ui->prompt_kind == UI_PROMPT_CASS_FILE) {
-		strncpy(ui->cass_path, s, sizeof(ui->cass_path));
-		ui->cass_path[sizeof(ui->cass_path) - 1] = '\0';
-		ui->req_cass_attach = true;
+		strncpy(ui->tape_path, s, sizeof(ui->tape_path));
+		ui->tape_path[sizeof(ui->tape_path) - 1] = '\0';
+		ui->req_tape_attach = true;
 		if (!ui->ui_mode) {
-			fprintf(out_stream(), "\n[CASS] Attach '%s'\n", ui->cass_path);
+			fprintf(out_stream(), "\n[CASS] Attach '%s'\n", ui->tape_path);
 			fflush(out_stream());
 		}
 	}
@@ -247,14 +247,14 @@ void ui_init(UI *ui)
 	bool pty_input = ui->pty_input;
 	char state_path[sizeof(ui->state_path)];
 	char ram_path[sizeof(ui->ram_path)];
-	char cass_path[sizeof(ui->cass_path)];
+	char tape_path[sizeof(ui->tape_path)];
 
 	strncpy(state_path, ui->state_path, sizeof(state_path));
 	state_path[sizeof(state_path) - 1] = '\0';
 	strncpy(ram_path, ui->ram_path, sizeof(ram_path));
 	ram_path[sizeof(ram_path) - 1] = '\0';
-	strncpy(cass_path, ui->cass_path, sizeof(cass_path));
-	cass_path[sizeof(cass_path) - 1] = '\0';
+	strncpy(tape_path, ui->tape_path, sizeof(tape_path));
+	tape_path[sizeof(tape_path) - 1] = '\0';
 
 	ui->panel_prefix = false;
 	ui->show_panel = show_panel;
@@ -276,19 +276,19 @@ void ui_init(UI *ui)
 	ui->req_state_load = false;
 	ui->req_ram_save = false;
 	ui->req_ram_load = false;
-	ui->req_cass_attach = false;
-	ui->req_cass_save = false;
-	ui->req_cass_play = false;
-	ui->req_cass_rec = false;
-	ui->req_cass_stop = false;
-	ui->req_cass_rewind = false;
-	ui->req_cass_ff = false;
+	ui->req_tape_attach = false;
+	ui->req_tape_save = false;
+	ui->req_tape_play = false;
+	ui->req_tape_rec = false;
+	ui->req_tape_stop = false;
+	ui->req_tape_rewind = false;
+	ui->req_tape_ff = false;
 	strncpy(ui->state_path, state_path, sizeof(ui->state_path));
 	ui->state_path[sizeof(ui->state_path) - 1] = '\0';
 	strncpy(ui->ram_path, ram_path, sizeof(ui->ram_path));
 	ui->ram_path[sizeof(ui->ram_path) - 1] = '\0';
-	strncpy(ui->cass_path, cass_path, sizeof(ui->cass_path));
-	ui->cass_path[sizeof(ui->cass_path) - 1] = '\0';
+	strncpy(ui->tape_path, tape_path, sizeof(ui->tape_path));
+	ui->tape_path[sizeof(ui->tape_path) - 1] = '\0';
 
 	(void)tcgetattr(STDIN_FILENO, &g_old);
 	t = g_old;
@@ -507,36 +507,36 @@ uint64_t now_tick, uint64_t key_hold_cycles)
 		return;
 	}
 	if (ch == 'a' || ch == 'A') {
-		prompt_begin(ui, UI_PROMPT_CASS_FILE, "CASS", ui->cass_path);
+		prompt_begin(ui, UI_PROMPT_CASS_FILE, "CASS", ui->tape_path);
 		return;
 	}
 	if (ch == 'P') {
-		ui->req_cass_play = true;
+		ui->req_tape_play = true;
 		ui->event = true;
 		return;
 	}
 	if (ch == 'R') {
-		ui->req_cass_rec = true;
+		ui->req_tape_rec = true;
 		ui->event = true;
 		return;
 	}
 	if (ch == 'K') {
-		ui->req_cass_stop = true;
+		ui->req_tape_stop = true;
 		ui->event = true;
 		return;
 	}
 	if (ch == 'W') {
-		ui->req_cass_rewind = true;
+		ui->req_tape_rewind = true;
 		ui->event = true;
 		return;
 	}
 	if (ch == 'J') {
-		ui->req_cass_ff = true;
+		ui->req_tape_ff = true;
 		ui->event = true;
 		return;
 	}
 	if (ch == 'V') {
-		ui->req_cass_save = true;
+		ui->req_tape_save = true;
 		ui->event = true;
 		return;
 	}

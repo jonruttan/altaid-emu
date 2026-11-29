@@ -118,9 +118,9 @@ void altaid_hw_init(AltaidHW *hw)
 	hw->timer_en = false;
 	hw->timer_level = true;
 
-	hw->cassette_out_level = false;
-	hw->cassette_out_dirty = false;
-	hw->cassette_in_level = true; /* idle high */
+	hw->tape_out_level = false;
+	hw->tape_out_dirty = false;
+	hw->tape_in_level = true; /* idle high */
 
 	hw->scan_row = 0;
 	for (int i=0;i<7;i++)
@@ -160,9 +160,9 @@ void altaid_hw_reset_runtime(AltaidHW *hw)
 	hw->timer_en = false;
 	hw->timer_level = true;
 
-	hw->cassette_out_level = false;
-	hw->cassette_out_dirty = false;
-	hw->cassette_in_level = true;
+	hw->tape_out_level = false;
+	hw->tape_out_dirty = false;
+	hw->tape_in_level = true;
 
 	hw->scan_row = 0;
 	for (int i=0;i<7;i++)
@@ -253,8 +253,8 @@ uint8_t altaid_io_in(I8080Bus *bus, uint8_t port)
 		/* bit5: timer */
 		if (hw->timer_level) v |= 0x20u; else v &= (uint8_t)~0x20u;
 
-		/* bit6: cassette input */
-		if (hw->cassette_in_level) v |= 0x40u; else v &= (uint8_t)~0x40u;
+		/* bit6: tape input */
+		if (hw->tape_in_level) v |= 0x40u; else v &= (uint8_t)~0x40u;
 
 		/* bit7: RX */
 		if (hw->rx_level) v |= 0x80u; else v &= (uint8_t)~0x80u;
@@ -268,6 +268,13 @@ uint8_t altaid_io_in(I8080Bus *bus, uint8_t port)
 void altaid_io_out(I8080Bus *bus, uint8_t port, uint8_t v)
 {
 	AltaidHW *hw = HW(bus);
+
+	/*
+	 * Diagnostic snapshot-trap hook (--snapshot-on-port).  Set the
+	 * request flag and fall through to the normal port handling.
+	 */
+	if (hw->snapshot_on_port_set && port == hw->snapshot_on_port)
+		hw->snapshot_requested = true;
 
 	switch (port) {
 	case ALTAID_PORT_OUTPUT: {
@@ -318,13 +325,13 @@ void altaid_io_out(I8080Bus *bus, uint8_t port, uint8_t v)
 		hw->timer_en = ((v & 1u) != 0);
 		break;
 
-	case ALTAID_PORT_CASSETTE:
-		/* cassette out latch: ROM writes 0/1 (bit0) */
+	case ALTAID_PORT_TAPE_OUT:
+		/* tape out latch: ROM writes 0/1 (bit0) */
 		{
 			bool new_level = ((v & 1u) != 0);
-			if (new_level != hw->cassette_out_level) {
-				hw->cassette_out_level = new_level;
-				hw->cassette_out_dirty = true;
+			if (new_level != hw->tape_out_level) {
+				hw->tape_out_level = new_level;
+				hw->tape_out_dirty = true;
 			}
 		}
 		break;

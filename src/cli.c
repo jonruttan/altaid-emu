@@ -197,10 +197,10 @@ void cli_usage(const char *argv0)
 		"                            Default: stdin when --headless without --pty, else none.\n"
 		"  -a, --serial-append       When --serial-out is a file, append instead of truncating.\n"
 		"\n"
-		"Cassette options (Altaid05 @ ports 0x44/0x45):\n"
-		"  -c, --cass <file>         Attach cassette file (ALTAP001).\n"
-		"  -L, --cass-play           Start playing at tick 0.\n"
-		"  -R, --cass-rec            Start recording at tick 0 (overwrites on exit).\n"
+		"Tape options (Altaid05 @ ports 0x44/0x45):\n"
+		"  -c, --tape <file>         Attach tape file (TAPE).\n"
+		"  -L, --tape-play           Start playing at tick 0.\n"
+		"  -R, --tape-rec            Start recording at tick 0 (overwrites on exit).\n"
 		"\n"
 		"Persistence options (repeatable):\n"
 		"  --load <spec>             Load bytes at startup (see SPECS below).\n"
@@ -223,6 +223,17 @@ void cli_usage(const char *argv0)
 		"  -n, --headless            Do not enter raw mode and do not enable UI keybindings.\n"
 		"  -D, --debug-panel         Log front-panel press/release/scan events (pair with --log).\n"
 		"  -T, --run-ms <ms>         Exit after <ms> of emulated CPU time (0 = unlimited, default).\n"
+		"      --exit-on-hlt         Exit cleanly when the CPU executes HLT\n"
+		"                            (default: spin-halt until --run-ms elapses).\n"
+		"      --boot-baud <rate>    Press the matching data switch at tick 0 so the\n"
+		"                            cold-boot scan selects <rate>.  Valid: 9600|19200|38400.\n"
+		"      --trace-cpu <file>    Write one line per instruction (tick, PC, opcode,\n"
+		"                            registers) to <file>, or '-' for stderr.  Large:\n"
+		"                            pair with --run-ms.\n"
+		"      --snapshot-on-port <port>:<path>\n"
+		"                            When the CPU executes OUT <port>, write a state\n"
+		"                            snapshot to <path>.  Port is decimal or 0xHEX.\n"
+		"                            Intended port: 0xFE (unused by firmware).\n"
 		"  -h, --help                Show this help and exit.\n"
 		"  -V, --version             Print version and exit.\n",
 		argv0);
@@ -253,9 +264,9 @@ int cli_parse_args(int argc, char **argv, struct Config *cfg)
 		{"serial-in",     required_argument, 0, 'i'},
 		{"serial-fd",     required_argument, 0, 'S'},
 		{"serial-append", no_argument,       0, 'a'},
-		{"cass",          required_argument, 0, 'c'},
-		{"cass-play",     no_argument,       0, 'L'},
-		{"cass-rec",      no_argument,       0, 'R'},
+		{"tape",          required_argument, 0, 'c'},
+		{"tape-play",     no_argument,       0, 'L'},
+		{"tape-rec",      no_argument,       0, 'R'},
 		{"load",          required_argument, 0,  1 },
 		{"save",          required_argument, 0,  2 },
 		{"default",       required_argument, 0,  3 },
@@ -266,7 +277,11 @@ int cli_parse_args(int argc, char **argv, struct Config *cfg)
 		{"realtime",      no_argument,       0, 'r'},
 		{"turbo",         no_argument,       0, 'z'},
 		{"debug-panel",   no_argument,       0, 'D'},
-		{"run-ms",        required_argument, 0, 'T'},
+		{"run-ms",           required_argument, 0, 'T'},
+		{"exit-on-hlt",      no_argument,       0,  4 },
+		{"boot-baud",        required_argument, 0,  5 },
+		{"snapshot-on-port", required_argument, 0,  6 },
+		{"trace-cpu",        required_argument, 0,  7 },
 		{"help",          no_argument,       0, 'h'},
 		{"version",       no_argument,       0, 'V'},
 		{0, 0, 0, 0},
@@ -371,13 +386,13 @@ int cli_parse_args(int argc, char **argv, struct Config *cfg)
 			cfg->serial_append = true;
 			break;
 		case 'c':
-			cfg->cassette_path = optarg;
+			cfg->tape_path = optarg;
 			break;
 		case 'L':
-			cfg->cassette_play = true;
+			cfg->tape_play = true;
 			break;
 		case 'R':
-			cfg->cassette_rec = true;
+			cfg->tape_rec = true;
 			break;
 		case 1: /* --load */
 			if (push_spec(cfg->load_specs, &cfg->load_count,
@@ -431,6 +446,62 @@ int cli_parse_args(int argc, char **argv, struct Config *cfg)
 			if (parse_u32(optarg, &cfg->max_run_ms) < 0)
 				return -2;
 			break;
+		case 7: /* --trace-cpu <file> */
+			if (!optarg || !*optarg)
+				return -2;
+			cfg->trace_cpu_path = optarg;
+			break;
+		case 4: /* --exit-on-hlt */
+			cfg->exit_on_hlt = true;
+			break;
+		case 5: /* --boot-baud <9600|19200|38400> */
+			if (!optarg)
+				return -2;
+			if (!strcmp(optarg, "9600"))
+				cfg->boot_baud = 9600u;
+			else if (!strcmp(optarg, "19200"))
+				cfg->boot_baud = 19200u;
+			else if (!strcmp(optarg, "38400"))
+				cfg->boot_baud = 38400u;
+			else {
+				fprintf(stderr,
+					"--boot-baud: expected 9600|19200|38400, got %s\n",
+					optarg);
+				return -2;
+			}
+			break;
+		case 6: { /* --snapshot-on-port <port>:<path> */
+			const char *colon;
+			char buf[16];
+			size_t len;
+			char *endp;
+			unsigned long port;
+
+			if (!optarg)
+				return -2;
+			colon = strchr(optarg, ':');
+			if (!colon || colon == optarg || !colon[1]) {
+				fprintf(stderr,
+					"--snapshot-on-port: expected <port>:<path>\n");
+				return -2;
+			}
+			len = (size_t)(colon - optarg);
+			if (len >= sizeof(buf))
+				return -2;
+			memcpy(buf, optarg, len);
+			buf[len] = '\0';
+			errno = 0;
+			port = strtoul(buf, &endp, 0);
+			if (errno || endp == buf || *endp || port > 0xFFu) {
+				fprintf(stderr,
+					"--snapshot-on-port: bad port %s\n", buf);
+				return -2;
+			}
+			cfg->snapshot_on_port = (uint8_t)port;
+			cfg->snapshot_on_port_path = colon + 1;
+			cfg->snapshot_on_port_set = true;
+			break;
+		}
 		case 'h':
 			cfg->show_help = true;
 			break;

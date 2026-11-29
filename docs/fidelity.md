@@ -9,6 +9,24 @@ This emulator is designed to run ALTAID05-style ROMs and software that expect an
 - **I/O port behavior:** especially `IN 0x40` and `OUT 0xC0` multiplexing.
 - **Interrupt timing:** this emulator optionally vectors an interrupt on RX start-bit detection (see below).
 
+## CPU verification
+
+The CPU core produces the reference checksums of a real 8080 on all 25
+groups of the 8080 instruction exerciser (8080EXER, Ian Bartholomew's port
+of Frank Cringle's ZEXLAX), and passes the 8080 preliminary test.  The
+exerciser is GPL and is not shipped here; it was run through a bare CP/M
+console shim (BDOS functions 2 and 9) around `src/i8080.c`.
+
+Three 8080 behaviours that differ from the 8085 and Z80 and are modeled:
+
+- **Auxiliary carry on subtraction** (`SUB`/`SBB`/`CMP`/`DCR`) is the carry
+  out of bit 3 of `a + ~x + 1`: set when the low nibble does *not* borrow.
+- **Auxiliary carry on `ANA`/`ANI`** is the OR of bit 3 of the two operands.
+- **Undocumented opcodes** are duplicates: `08/10/18/20/28/30/38` = `NOP`,
+  `CB` = `JMP`, `D9` = `RET`, `DD/ED/FD` = `CALL`.
+
+An interrupt acknowledge takes 11 t-states, which are added to the clock.
+
 ## RX interrupt model
 
 The ALTAID05 ROM family uses interrupt-driven serial. In this emulator:
@@ -43,14 +61,14 @@ boundary (e.g. 150 ms, our previous default), presses become intermittent
 because alignment of the press against the `FP_SW_PTR` cycle determines
 whether the counter reaches 8.
 
-## Cassette
+## Tape
 
-Cassette is modeled as a **digital level stream**. There is no attempt to decode real audio.
+Tape is modeled as a **digital level stream**. There is no attempt to decode real audio.
 
 ## Not implemented
 
 - S-100 bus devices / disk controllers
 - CP/M-style BIOS/BDOS device set
-- Precise analog effects (cassette audio, line noise, etc.)
+- Precise analog effects (tape audio, line noise, etc.)
 
-See also: `docs/port-map.md`, `docs/memory-map.md`, `docs/cassette.md`.
+See also: `docs/port-map.md`, `docs/memory-map.md`, `docs/tape.md`.

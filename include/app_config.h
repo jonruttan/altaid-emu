@@ -72,10 +72,10 @@ struct AppConfig {
 	const char	*serial_fd_spec;	/* stdout|stderr */
 	bool		serial_append;
 
-	/* Cassette. */
-	const char	*cassette_path;
-	bool		cassette_play;
-	bool		cassette_rec;
+	/* Tape. */
+	const char	*tape_path;
+	bool		tape_play;
+	bool		tape_rec;
 
 	/* Persistence: parsed --load/--save/--default specs. */
 	struct IoSpec	load_specs[APP_IO_SPEC_MAX];

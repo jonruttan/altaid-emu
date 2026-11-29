@@ -102,19 +102,19 @@ static char *test_runloop_run_ms_zero_treated_as_unlimited(void)
 
 	/*
 	 * --run-ms 0 means "unlimited"; the process must then rely on the
-	 * outer timeout to bound the run. Verify the binary does not exit
-	 * 0 prematurely in this mode (timeout kills with status 124+128
-	 * via /bin/sh signal handling, i.e. non-zero).
+	 * outer alarm to bound the run. Verify the binary does not exit
+	 * 0 prematurely in this mode (SIGALRM ends it, a non-zero status).
+	 * perl's alarm, not timeout(1): macOS has no timeout.
 	 */
 	snprintf(cmd, sizeof(cmd),
-		"timeout 1 ./altaid-emu %s --headless --run-ms 0 --turbo </dev/null",
+		"perl -e 'alarm 1; exec @ARGV' ./altaid-emu %s --headless --run-ms 0 --turbo </dev/null",
 		rom_path);
 
 	rc = helper_system_status(cmd);
 	unlink(rom_path);
 
 	_it_should(
-		"--run-ms 0 does not self-exit (outer timeout required)",
+		"--run-ms 0 does not self-exit (outer alarm required)",
 		0 != rc
 	);
 
@@ -272,6 +272,205 @@ static char *test_stdin_ctrl_p_chord_passes_through_emu(void)
 	return NULL;
 }
 
+/*
+ * --exit-on-hlt: write a ROM whose first instruction is HLT (0x76) and
+ * verify the emu exits fast without depending on --run-ms.  The outer
+ * alarm is a guard: if the flag fails to break the runloop, the run-ms
+ * deadline at 10000 ms would kick in but the alarm will trip first.
+ */
+static int write_hlt_rom(const char *path)
+{
+	FILE *f;
+	unsigned char byte;
+	size_t i;
+
+	f = fopen(path, "wb");
+	if (!f)
+		return -1;
+	/* 0x76 (HLT) at offset 0; zeros everywhere else. */
+	byte = 0x76u;
+	if (fwrite(&byte, 1, 1, f) != 1) {
+		fclose(f);
+		return -1;
+	}
+	byte = 0;
+	for (i = 1; i < 65536; i++) {
+		if (fwrite(&byte, 1, 1, f) != 1) {
+			fclose(f);
+			return -1;
+		}
+	}
+	return fclose(f);
+}
+
+static char *test_exit_on_hlt_exits_without_run_ms(void)
+{
+	char rom_path[64];
+	char cmd[512];
+	int rc;
+
+	snprintf(rom_path, sizeof(rom_path), "/tmp/altaid-e2e-rom-XXXXXX");
+	{
+		int fd = mkstemp(rom_path);
+		if (fd < 0)
+			return "mkstemp failed";
+		close(fd);
+	}
+	if (write_hlt_rom(rom_path) != 0) {
+		unlink(rom_path);
+		return "failed to write HLT ROM";
+	}
+
+	/*
+	 * --run-ms 10000 would dominate if --exit-on-hlt didn't work.
+	 * A one-second alarm bounds wall clock; success is exit 0 within that.
+	 */
+	snprintf(cmd, sizeof(cmd),
+		"perl -e 'alarm 1; exec @ARGV' ./altaid-emu %s --headless --turbo "
+		"--exit-on-hlt --run-ms 10000 </dev/null",
+		rom_path);
+
+	rc = helper_system_status(cmd);
+	unlink(rom_path);
+
+	_it_should(
+		"--exit-on-hlt breaks out of the runloop on HLT (exit 0 within 1 s)",
+		0 == rc
+	);
+
+	return NULL;
+}
+
+/*
+ * --snapshot-on-port: load a tiny program that does
+ *   MVI A, 0xAB ; OUT 0xFE ; HLT
+ * into RAM at a known address, jump there via the CPU reset vector,
+ * and verify the snapshot file materialises with the expected A.
+ *
+ * Rather than rely on firmware (which we don't ship in tests), we
+ * overwrite the reset vector with a JMP to the payload.
+ */
+static char *test_snapshot_on_port_writes_state_file(void)
+{
+	unsigned char rom[65536];
+	char rom_path[64];
+	char state_path[64];
+	char cmd[768];
+	FILE *f;
+	struct EmuCore_dummy { char x; } tmp; /* silence unused warning */
+	(void)tmp;
+	int rc;
+	int fd;
+
+	memset(rom, 0, sizeof(rom));
+	/* 0x0000: JMP 0x0100 */
+	rom[0x0000] = 0xC3;  /* JMP nn */
+	rom[0x0001] = 0x00;
+	rom[0x0002] = 0x01;
+	/* 0x0100: MVI A, 0xAB ; OUT 0xFE ; HLT */
+	rom[0x0100] = 0x3E;
+	rom[0x0101] = 0xAB;
+	rom[0x0102] = 0xD3;
+	rom[0x0103] = 0xFE;
+	rom[0x0104] = 0x76;
+
+	snprintf(rom_path, sizeof(rom_path), "/tmp/altaid-e2e-rom-XXXXXX");
+	fd = mkstemp(rom_path);
+	if (fd < 0)
+		return "mkstemp rom failed";
+	close(fd);
+	f = fopen(rom_path, "wb");
+	if (!f || fwrite(rom, 1, sizeof(rom), f) != sizeof(rom)) {
+		if (f)
+			fclose(f);
+		unlink(rom_path);
+		return "write rom failed";
+	}
+	fclose(f);
+
+	snprintf(state_path, sizeof(state_path),
+		"/tmp/altaid-e2e-state-%d", (int)getpid());
+	unlink(state_path);
+
+	snprintf(cmd, sizeof(cmd),
+		"perl -e 'alarm 1; exec @ARGV' ./altaid-emu %s --headless --turbo "
+		"--exit-on-hlt --snapshot-on-port 0xFE:%s "
+		"--run-ms 100 </dev/null",
+		rom_path, state_path);
+
+	rc = helper_system_status(cmd);
+	unlink(rom_path);
+
+	/*
+	 * Just verify the snapshot landed; parsing the ALTAIDST format
+	 * here would duplicate stateio-level tests.  Exit code and
+	 * file-existence cover the wiring.
+	 */
+	f = fopen(state_path, "rb");
+	_it_should(
+		"emu exit 0 after OUT to snapshot port + HLT",
+		0 == rc
+	);
+	_it_should(
+		"--snapshot-on-port creates the state file",
+		f != NULL
+	);
+	if (f)
+		fclose(f);
+	unlink(state_path);
+
+	return NULL;
+}
+
+/*
+ * --boot-baud: the flag presses a data switch at tick 0.  On a
+ * zero-ROM the press has no observable effect on serial output (no
+ * firmware), but the CLI parse must accept each valid rate and reject
+ * invalid ones.
+ */
+static char *test_boot_baud_accepts_valid_rates(void)
+{
+	char rom_path[64];
+	char cmd[512];
+	int rc_9600, rc_19200, rc_38400, rc_bogus;
+
+	if (make_temp_rom(rom_path, sizeof(rom_path)) != 0)
+		return "mkrom failed";
+
+	snprintf(cmd, sizeof(cmd),
+		"./altaid-emu %s --headless --turbo --run-ms 1 "
+		"--boot-baud 9600 </dev/null",
+		rom_path);
+	rc_9600 = helper_system_status(cmd);
+
+	snprintf(cmd, sizeof(cmd),
+		"./altaid-emu %s --headless --turbo --run-ms 1 "
+		"--boot-baud 19200 </dev/null",
+		rom_path);
+	rc_19200 = helper_system_status(cmd);
+
+	snprintf(cmd, sizeof(cmd),
+		"./altaid-emu %s --headless --turbo --run-ms 1 "
+		"--boot-baud 38400 </dev/null",
+		rom_path);
+	rc_38400 = helper_system_status(cmd);
+
+	snprintf(cmd, sizeof(cmd),
+		"./altaid-emu %s --headless --turbo --run-ms 1 "
+		"--boot-baud 1200 </dev/null 2>/dev/null",
+		rom_path);
+	rc_bogus = helper_system_status(cmd);
+
+	unlink(rom_path);
+
+	_it_should("--boot-baud 9600 accepted",  0 == rc_9600);
+	_it_should("--boot-baud 19200 accepted", 0 == rc_19200);
+	_it_should("--boot-baud 38400 accepted", 0 == rc_38400);
+	_it_should("--boot-baud 1200 rejected (CLI parse)", 0 != rc_bogus);
+
+	return NULL;
+}
+
 static char *run_tests(void)
 {
 	_run_test(test_runloop_run_ms_exits_cleanly);
@@ -279,5 +478,8 @@ static char *run_tests(void)
 	_run_test(test_load_ram_at_offset_and_save_round_trip);
 	_run_test(test_load_bad_spec_fails_at_startup);
 	_run_test(test_stdin_ctrl_p_chord_passes_through_emu);
+	_run_test(test_exit_on_hlt_exits_without_run_ms);
+	_run_test(test_snapshot_on_port_writes_state_file);
+	_run_test(test_boot_baud_accepts_valid_rates);
 	return NULL;
 }

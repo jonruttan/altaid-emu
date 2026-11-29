@@ -46,6 +46,9 @@ struct I8080Bus {
 
 void i8080_reset(I8080 *cpu);
 
+/* The flag byte as PUSH PSW stores it: S Z 0 AC 0 P 1 CY. */
+uint8_t i8080_flags(const I8080 *cpu);
+
 /* Execute one instruction. Returns exact 8080 t-states for that instruction. */
 int i8080_step(I8080 *cpu, I8080Bus *bus);
 
@@ -56,7 +59,9 @@ void i8080_set_ei_pending(I8080 *cpu);
 * Service a maskable interrupt using RST vector (0..7).
 *
 * The emulator should call this when INTE is true and an interrupt is pending.
+* Returns the t-states the acknowledge cycle takes (11), which the caller
+* must add to its clock.
 */
-void i8080_intr_service(I8080 *cpu, I8080Bus *bus, uint8_t rst_vector);
+int i8080_intr_service(I8080 *cpu, I8080Bus *bus, uint8_t rst_vector);
 
 #endif /* ALTAID_EMU_I8080_H */

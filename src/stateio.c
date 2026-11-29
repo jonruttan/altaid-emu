@@ -2,7 +2,7 @@
 
 #include "stateio.h"
 
-#include "cassette.h"
+#include "tape.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -325,9 +325,9 @@ static bool write_hw(FILE *f, const AltaidHW *hw)
 	    !write_bool(f, hw->rx_level) ||
 	    !write_bool(f, hw->timer_en) ||
 	    !write_bool(f, hw->timer_level) ||
-	    !write_bool(f, hw->cassette_out_level) ||
-	    !write_bool(f, hw->cassette_out_dirty) ||
-	    !write_bool(f, hw->cassette_in_level) ||
+	    !write_bool(f, hw->tape_out_level) ||
+	    !write_bool(f, hw->tape_out_dirty) ||
+	    !write_bool(f, hw->tape_in_level) ||
 	    !write_u8(f, hw->scan_row) ||
 	    !write_u8(f, hw->led_row_mask) ||
 	    !write_bool(f, hw->panel_latched_valid) ||
@@ -374,9 +374,9 @@ static bool read_hw(FILE *f, AltaidHW *hw)
 	    !read_bool(f, &hw->rx_level) ||
 	    !read_bool(f, &hw->timer_en) ||
 	    !read_bool(f, &hw->timer_level) ||
-	    !read_bool(f, &hw->cassette_out_level) ||
-	    !read_bool(f, &hw->cassette_out_dirty) ||
-	    !read_bool(f, &hw->cassette_in_level) ||
+	    !read_bool(f, &hw->tape_out_level) ||
+	    !read_bool(f, &hw->tape_out_dirty) ||
+	    !read_bool(f, &hw->tape_in_level) ||
 	    !read_u8(f, &hw->scan_row) ||
 	    !read_u8(f, &hw->led_row_mask) ||
 	    !read_bool(f, &hw->panel_latched_valid) ||
@@ -402,7 +402,7 @@ static bool read_hw(FILE *f, AltaidHW *hw)
 	return true;
 }
 
-static bool write_cassette(FILE *f, const Cassette *c)
+static bool write_tape(FILE *f, const Tape *c)
 {
 	if (!c)
 		return false;
@@ -418,11 +418,11 @@ static bool write_cassette(FILE *f, const Cassette *c)
 	if (!write_u32le(f, c->cpu_hz) ||
 	    !write_bool(f, c->idle_level) ||
 	    !write_bool(f, c->in_level) ||
-	    !write_bool(f, c->state == CASSETTE_PLAYING) ||
+	    !write_bool(f, c->state == TAPE_TRANSPORT_PLAYING) ||
 	    !write_bool(f, c->play_level) ||
 	    !write_u64le(f, c->play_index) ||
 	    !write_u64le(f, c->play_next_edge_tick) ||
-	    !write_bool(f, c->state == CASSETTE_RECORDING) ||
+	    !write_bool(f, c->state == TAPE_TRANSPORT_RECORDING) ||
 	    !write_u64le(f, c->rec_last_edge_tick) ||
 	    !write_bool(f, c->rec_last_level) ||
 	    !write_u64le(f, c->dur_count))
@@ -436,7 +436,7 @@ static bool write_cassette(FILE *f, const Cassette *c)
 	return true;
 }
 
-static bool read_cassette(FILE *f, Cassette *c)
+static bool read_tape(FILE *f, Tape *c)
 {
 	uint64_t play_index;
 	uint64_t dur_count;
@@ -444,8 +444,8 @@ static bool read_cassette(FILE *f, Cassette *c)
 	if (!c)
 		return false;
 
-	cassette_free(c);
-	cassette_init(c, c->cpu_hz);
+	tape_free(c);
+	tape_init(c, c->cpu_hz);
 
 	if (!read_bool(f, &c->attached))
 		return false;
@@ -471,8 +471,8 @@ static bool read_cassette(FILE *f, Cassette *c)
 
 	/* Reconstruct state from the two legacy bools. Recording takes
 	 * precedence if both were somehow true (should not occur). */
-	c->state = recording ? CASSETTE_RECORDING :
-		   (playing ? CASSETTE_PLAYING : CASSETTE_STOPPED);
+	c->state = recording ? TAPE_TRANSPORT_RECORDING :
+		   (playing ? TAPE_TRANSPORT_PLAYING : TAPE_TRANSPORT_STOPPED);
 
 	c->play_index = (size_t)play_index;
 	c->dur_count = (size_t)dur_count;
@@ -612,7 +612,7 @@ bool stateio_save_state(const struct EmuCore *core, const char *path,
 	    !write_serial(f, &core->ser) ||
 	    !write_hw(f, &core->hw) ||
 	    !write_bool(f, core->cas_attached) ||
-	    !write_cassette(f, &core->cas)) {
+	    !write_tape(f, &core->cas)) {
 		err_set_errno(err, err_cap, "write state body");
 		fclose(f);
 		return false;
@@ -678,7 +678,7 @@ bool stateio_load_state(struct EmuCore *core, const char *path,
 	    !read_serial(f, &core->ser) ||
 	    !read_hw(f, &core->hw) ||
 	    !read_bool(f, &cas_attached) ||
-	    !read_cassette(f, &core->cas)) {
+	    !read_tape(f, &core->cas)) {
 		err_set(err, err_cap, "read state body");
 		fclose(f);
 		return false;
