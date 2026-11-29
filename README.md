@@ -1,12 +1,12 @@
 # Altaid 8800 Emulator
 
-Terminal-based emulator for the **Altaid 8800** (Intel 8080): cycle-timed CPU, ALTAID05-style memory/port map, bit-level serial, cassette, and a multiplexed front panel UI.
+Terminal-based emulator for the **Altaid 8800** (Intel 8080): cycle-timed CPU, ALTAID05-style memory/port map, bit-level serial, tape, and a multiplexed front panel UI.
 
 - Hardware reference: Sunrise EV Altaid 8800 (projects page)
 - Docs:
   - Specs: `docs/spec/project_spec_current.md` (authoritative),
     `docs/spec/project_spec_v1.md` (roadmap)
-  - Hardware / I/O: `docs/port-map.md`, `docs/memory-map.md`, `docs/cassette.md`,
+  - Hardware / I/O: `docs/port-map.md`, `docs/memory-map.md`, `docs/tape.md`,
     `docs/persistence.md`, `docs/fidelity.md`
   - Troubleshooting: `docs/troubleshooting.md`
   - Contributing: `CONTRIBUTING.md`, `docs/architecture.md`,
@@ -164,10 +164,10 @@ the same dispatch tick and `--hold` duration).
 printf '\x10r\x103' | ./altaid-emu rom.bin --headless --run-ms 2000
 ```
 
-Cassette options:
-- `-c, --cass <file>`: attach cassette file (ALTAP001)
-- `-L, --cass-play`: start playing at tick 0
-- `-R, --cass-rec`: start recording at tick 0 (overwrites on exit)
+Tape options:
+- `-c, --tape <file>`: attach tape file (TAPE)
+- `-L, --tape-play`: start playing at tick 0
+- `-R, --tape-rec`: start recording at tick 0 (overwrites on exit)
 
 Persistence options (repeatable):
 - `--load <spec>`: apply the spec before startup
@@ -210,13 +210,13 @@ Common short options: `-h` (help), `-V` (version), `-p` (panel), `-u` (ui), `-t`
 screen /dev/pts/XXX 9600
 ```
 
-### C) Cassette record/play
+### C) Tape record/play
 
 ```sh
-./altaid-emu my64k.rom --pty --panel --cass demo.ALTAP001 --cass-rec
+./altaid-emu my64k.rom --pty --panel --tape demo.TAPE --tape-rec
 # (save something from the ROM monitor)
 
-./altaid-emu my64k.rom --pty --panel --cass demo.ALTAP001 --cass-play
+./altaid-emu my64k.rom --pty --panel --tape demo.TAPE --tape-play
 ```
 
 ## Streams: stdout vs stderr (important)
@@ -248,9 +248,9 @@ If your goal is a clean serial capture, prefer `--serial-out <file>` (optionally
   - `f`: set state filename (interactive prompt)
   - `b` / `g`: save/load RAM (path from `--default ram...`)
   - `M`: set RAM filename (interactive prompt)
-  - `a`: set/attach cassette filename (interactive prompt)
-  - `P` / `R` / `K`: cassette Play / Record / stop
-  - `W` / `J`: cassette Rewind / fast-forward 10s
+  - `a`: set/attach tape filename (interactive prompt)
+  - `P` / `R` / `K`: tape Play / Record / stop
+  - `W` / `J`: tape Rewind / fast-forward 10s
   - `V`: save tape image now
   - `u`: toggle UI mode (`--ui`) at runtime
   - `Ctrl-R`: reset emulated machine
@@ -262,7 +262,7 @@ If your goal is a clean serial capture, prefer `--serial-out <file>` (optionally
 
 See also:
 - `docs/persistence.md`
-- `docs/cassette.md`
+- `docs/tape.md`
 
 ## Hardware model (summary)
 

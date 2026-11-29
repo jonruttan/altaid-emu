@@ -3,7 +3,7 @@
 #include "emu_core.h"
 
 #include "altaid_hw.h"
-#include "cassette.h"
+#include "tape.h"
 #include "i8080.h"
 #include "serial.h"
 
@@ -67,7 +67,7 @@ void emu_core_init(struct EmuCore *core, uint32_t cpu_hz, uint32_t baud)
 	core->bus.io_out = altaid_io_out;
 
 	serial_init(&core->ser, cpu_hz, baud);
-	cassette_init(&core->cas, cpu_hz);
+	tape_init(&core->cas, cpu_hz);
 	core->cas_attached = false;
 
 	core->timer_period = cpu_hz / 1000u;
@@ -98,7 +98,7 @@ void emu_core_reset(struct EmuCore *core)
 	core->next_timer_tick = 0;
 
 	if (core->cas_attached)
-	cassette_stop(&core->cas);
+	tape_stop(&core->cas);
 }
 
 static void set_hw_lines(struct EmuCore *core)
@@ -111,7 +111,7 @@ static void set_hw_lines(struct EmuCore *core)
 	rx_level = (serial_current_rx_level(&core->ser) != 0);
 	cas_level = false;
 	if (core->cas_attached)
-	cas_level = cassette_in_level_at(&core->cas, core->ser.tick);
+	cas_level = tape_in_level_at(&core->cas, core->ser.tick);
 
 	/*
 	* Timer is modeled as a single-tick active-low pulse at a fixed period.
@@ -132,7 +132,7 @@ static void set_hw_lines(struct EmuCore *core)
 	timer_level = !timer_pulse;
 
 	core->hw.rx_level = rx_level;
-	core->hw.cassette_in_level = cas_level;
+	core->hw.tape_in_level = cas_level;
 	core->hw.timer_level = timer_level;
 }
 
@@ -168,11 +168,11 @@ void emu_core_run_batch(struct EmuCore *core, uint64_t batch_cycles)
 		serial_tick_tx(&core->ser, altaid_hw_tx_level(&core->hw),
 		txbuf_putch_cb, core);
 
-		/* Cassette record: capture edges driven by OUT 0x44. */
-		if (core->cas_attached && core->hw.cassette_out_dirty) {
-			core->hw.cassette_out_dirty = false;
-			cassette_on_out_change(&core->cas, core->ser.tick,
-			core->hw.cassette_out_level);
+		/* Tape record: capture edges driven by OUT 0x44. */
+		if (core->cas_attached && core->hw.tape_out_dirty) {
+			core->hw.tape_out_dirty = false;
+			tape_on_out_change(&core->cas, core->ser.tick,
+			core->hw.tape_out_level);
 		}
 
 		/* Front panel key auto-release. */

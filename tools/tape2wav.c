@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: MIT */
 
 /*
- * cass2wav -- synthesize a mono 16-bit PCM WAV from an ALTAP001 cassette
- * file by playing each edge-duration as a fixed-level segment, alternating
+ * tape2wav -- synthesize a mono 16-bit PCM WAV from a TAPE file by
+ * playing each edge-duration as a fixed-level segment, alternating
  * levels at every edge.  Square waves are fine: KCS (and any sensible
- * cassette decoder) keys on tone frequency / transition timing, not
+ * tape decoder) keys on tone frequency / transition timing, not
  * waveform shape.
  *
  * Usage:
- *   cass2wav [--rate N] [--amplitude F] -o out.wav in.cass
+ *   tape2wav [--rate N] [--amplitude F] -o out.wav in.tape
  *
  * Options:
  *   --rate N         Output WAV sample rate in Hz (default 22050).
@@ -16,13 +16,13 @@
  *                    Default 0.8.
  *
  * Public API (for unit tests):
- *   int  c2w_read_altap(FILE *in, uint32_t *cpu_hz, int *initial_level,
- *                       uint32_t **durations, uint32_t *count)
- *   size_t c2w_synthesize(const uint32_t *durations, uint32_t count,
- *                         int initial_level, uint32_t cpu_hz,
+ *   int  t2w_read_tape(FILE *in, uint32_t *time_unit_hz, int *initial_level,
+ *                      uint32_t **durations, uint32_t *count)
+ *   size_t t2w_synthesize(const uint32_t *durations, uint32_t count,
+ *                         int initial_level, uint32_t time_unit_hz,
  *                         uint32_t sample_rate, float amplitude,
  *                         int16_t *out, size_t cap)
- *   int  c2w_write_wav(FILE *out, uint32_t sample_rate,
+ *   int  t2w_write_wav(FILE *out, uint32_t sample_rate,
  *                      const int16_t *samples, size_t n)
  */
 
@@ -33,13 +33,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { CAS_MAGIC_LEN = 8 };
-static const unsigned char k_magic[CAS_MAGIC_LEN] =
-	{'A','L','T','A','P','0','0','1'};
+enum {
+	TAPE_MAGIC_LEN = 4,
+	TAPE_HDR_SIZE  = 12,
+	TAPE_VERSION   = 1,
+};
+static const unsigned char k_magic[TAPE_MAGIC_LEN] = {'T','A','P','E'};
 
 /* ---------------------------------------------------------------------- */
-/* ALTAP001 reader                                                         */
+/* TAPE reader                                                             */
 /* ---------------------------------------------------------------------- */
+
+static uint16_t read_le16(const unsigned char *p)
+{
+	return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
+}
 
 static uint32_t read_le32(const unsigned char *p)
 {
@@ -50,26 +58,36 @@ static uint32_t read_le32(const unsigned char *p)
 }
 
 /*
- * Read an ALTAP001 file.  Caller owns *durations and frees it.
+ * Read a TAPE file.  Caller owns *durations and frees it.
  * Returns 0 on success, -1 on format error, -2 on I/O error.
+ *
+ * The duration count is derived from the file size minus the 12-byte
+ * header, so the stream is self-terminating at EOF.
  */
-int c2w_read_altap(FILE *in, uint32_t *cpu_hz, int *initial_level,
-		   uint32_t **durations, uint32_t *count)
+int t2w_read_tape(FILE *in, uint32_t *time_unit_hz, int *initial_level,
+		  uint32_t **durations, uint32_t *count)
 {
-	unsigned char hdr[24];
+	unsigned char hdr[TAPE_HDR_SIZE];
 	*durations = NULL;
 	*count = 0;
 
-	if (fread(hdr, 1, sizeof(hdr), in) != sizeof(hdr))
+	if (fseek(in, 0, SEEK_END) != 0)
 		return -2;
-	if (memcmp(hdr, k_magic, CAS_MAGIC_LEN) != 0)
+	long end = ftell(in);
+	if (end < 0 || end < (long)TAPE_HDR_SIZE)
 		return -1;
-	uint32_t ver = read_le32(hdr + 8);
-	if (ver != 1)
+	rewind(in);
+
+	if (fread(hdr, 1, TAPE_HDR_SIZE, in) != TAPE_HDR_SIZE)
+		return -2;
+	if (memcmp(hdr, k_magic, TAPE_MAGIC_LEN) != 0)
 		return -1;
-	*cpu_hz = read_le32(hdr + 12);
-	*initial_level = hdr[16] ? 1 : 0;
-	uint32_t n = read_le32(hdr + 20);
+	if (read_le16(hdr + 4) != TAPE_VERSION)
+		return -1;
+
+	*initial_level = (hdr[6] & 0x01) != 0 ? 1 : 0;
+	*time_unit_hz = read_le32(hdr + 8);
+	uint32_t n = (uint32_t)((end - TAPE_HDR_SIZE) / (long)sizeof(uint32_t));
 
 	if (n == 0) {
 		*count = 0;
@@ -102,8 +120,8 @@ int c2w_read_altap(FILE *in, uint32_t *cpu_hz, int *initial_level,
  * Render durations into a sample buffer.  Returns the number of samples
  * written (clamped to cap).
  */
-size_t c2w_synthesize(const uint32_t *durations, uint32_t count,
-		      int initial_level, uint32_t cpu_hz,
+size_t t2w_synthesize(const uint32_t *durations, uint32_t count,
+		      int initial_level, uint32_t time_unit_hz,
 		      uint32_t sample_rate, float amplitude,
 		      int16_t *out, size_t cap)
 {
@@ -117,7 +135,7 @@ size_t c2w_synthesize(const uint32_t *durations, uint32_t count,
 	 * Use a fractional accumulator so repeated small durations don't
 	 * lose samples. */
 	uint64_t samples_per_tick_x65536 =
-		((uint64_t)sample_rate << 16) / (cpu_hz ? cpu_hz : 1u);
+		((uint64_t)sample_rate << 16) / (time_unit_hz ? time_unit_hz : 1u);
 	uint64_t sample_frac = 0;
 	size_t written = 0;
 
@@ -162,7 +180,7 @@ static void write_le16(FILE *f, uint16_t v)
 	fwrite(b, 1, 2, f);
 }
 
-int c2w_write_wav(FILE *out, uint32_t sample_rate,
+int t2w_write_wav(FILE *out, uint32_t sample_rate,
 		  const int16_t *samples, size_t n)
 {
 	uint32_t data_bytes = (uint32_t)(n * 2);
@@ -204,7 +222,7 @@ int c2w_write_wav(FILE *out, uint32_t sample_rate,
 
 static void usage(FILE *f, const char *prog)
 {
-	fprintf(f, "usage: %s [--rate N] [--amplitude F] -o out.wav in.cass\n",
+	fprintf(f, "usage: %s [--rate N] [--amplitude F] -o out.wav in.tape\n",
 		prog);
 }
 
@@ -245,25 +263,27 @@ int main(int argc, char **argv)
 			strerror(errno));
 		return 2;
 	}
-	uint32_t cpu_hz;
+	uint32_t time_unit_hz;
 	int initial_level;
 	uint32_t *durations;
 	uint32_t count;
-	int rc = c2w_read_altap(in, &cpu_hz, &initial_level, &durations, &count);
+	int rc = t2w_read_tape(in, &time_unit_hz, &initial_level,
+			       &durations, &count);
 	fclose(in);
 	if (rc != 0) {
 		fprintf(stderr, "%s: %s: %s\n", argv[0], in_path,
-			rc == -1 ? "not an ALTAP001 file or unsupported version"
+			rc == -1 ? "not a TAPE file or unsupported version"
 				 : "I/O error");
 		return 1;
 	}
 
-	/* Compute buffer size upper bound: sum of durations * rate / hz + margin */
+	/* Buffer size upper bound: total_ticks * rate / time_unit + margin. */
 	uint64_t total_ticks = 0;
 	for (uint32_t i = 0; i < count; i++)
 		total_ticks += durations[i];
 	uint64_t max_samples =
-		(total_ticks * sample_rate + cpu_hz - 1) / (cpu_hz ? cpu_hz : 1u) + 8;
+		(total_ticks * sample_rate + time_unit_hz - 1)
+		/ (time_unit_hz ? time_unit_hz : 1u) + 8;
 
 	int16_t *samples = (int16_t *)malloc(max_samples * sizeof(int16_t));
 	if (!samples) {
@@ -271,7 +291,7 @@ int main(int argc, char **argv)
 		fprintf(stderr, "%s: out of memory\n", argv[0]);
 		return 2;
 	}
-	size_t n = c2w_synthesize(durations, count, initial_level, cpu_hz,
+	size_t n = t2w_synthesize(durations, count, initial_level, time_unit_hz,
 				  sample_rate, amplitude, samples, max_samples);
 	free(durations);
 
@@ -282,7 +302,7 @@ int main(int argc, char **argv)
 			strerror(errno));
 		return 2;
 	}
-	rc = c2w_write_wav(out, sample_rate, samples, n);
+	rc = t2w_write_wav(out, sample_rate, samples, n);
 	fclose(out);
 	free(samples);
 	if (rc != 0) {
@@ -292,8 +312,8 @@ int main(int argc, char **argv)
 	}
 
 	fprintf(stderr,
-		"cass2wav: %u edges @ cpu_hz=%u -> %zu samples @ %u Hz\n",
-		count, cpu_hz, n, sample_rate);
+		"tape2wav: %u edges @ time_unit_hz=%u -> %zu samples @ %u Hz\n",
+		count, time_unit_hz, n, sample_rate);
 	return 0;
 }
 

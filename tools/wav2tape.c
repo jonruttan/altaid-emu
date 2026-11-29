@@ -1,17 +1,19 @@
 /* SPDX-License-Identifier: MIT */
 
 /*
- * wav2cass -- convert a mono WAV (8- or 16-bit PCM) to an ALTAP001
- * cassette file by detecting zero-crossings in the audio and emitting
- * one edge-duration entry (in CPU ticks) per crossing.
+ * wav2tape -- convert a mono WAV (8- or 16-bit PCM) to a TAPE file by
+ * detecting zero-crossings in the audio and emitting one edge-duration
+ * entry (in time-unit ticks) per crossing.
  *
  * Usage:
- *   wav2cass [--hz N] [--hysteresis F] -o out.cass in.wav
+ *   wav2tape [--hz N] [--hysteresis F] -o out.tape in.wav
  *
  * Options:
- *   --hz N           Target CPU clock for the output ALTAP001 (default
- *                    2000000).  Durations are converted from audio samples
- *                    to CPU ticks using ticks_per_sample = hz / sample_rate.
+ *   --hz N           Target time-unit resolution for the output TAPE
+ *                    file (default 2000000, matching the altaid-8800's
+ *                    2 MHz CPU clock).  Durations are converted from
+ *                    audio samples to ticks using
+ *                    ticks_per_sample = hz / sample_rate.
  *   --hysteresis F   Schmitt-trigger hysteresis as a fraction of full-
  *                    scale, 0.0..0.5.  Default 0.05 (5%).  Raise if the
  *                    input is noisy and producing spurious edges.
@@ -19,13 +21,13 @@
  * Exit codes: 0 = success, 1 = input error, 2 = I/O error.
  *
  * Public API (for unit tests):
- *   int w2c_decode_wav(FILE *in, WavInfo *info, int16_t **samples, size_t *n)
- *   size_t w2c_detect_edges(const int16_t *samples, size_t n,
+ *   int w2t_decode_wav(FILE *in, WavInfo *info, int16_t **samples, size_t *n)
+ *   size_t w2t_detect_edges(const int16_t *samples, size_t n,
  *                           float hysteresis, uint32_t ticks_per_sample_x65536,
  *                           uint32_t *durations, size_t cap,
  *                           int *initial_level_out)
- *   int w2c_write_altap(FILE *out, uint32_t cpu_hz, int initial_level,
- *                       const uint32_t *durations, uint32_t count)
+ *   int w2t_write_tape(FILE *out, uint32_t time_unit_hz, int initial_level,
+ *                      const uint32_t *durations, uint32_t count)
  */
 
 #include <errno.h>
@@ -42,9 +44,11 @@ typedef struct {
 	uint32_t data_bytes;
 } WavInfo;
 
-enum { CAS_MAGIC_LEN = 8 };
-static const unsigned char k_magic[CAS_MAGIC_LEN] =
-	{'A','L','T','A','P','0','0','1'};
+enum {
+	TAPE_MAGIC_LEN = 4,
+	TAPE_VERSION   = 1,
+};
+static const unsigned char k_magic[TAPE_MAGIC_LEN] = {'T','A','P','E'};
 
 /* ---------------------------------------------------------------------- */
 /* WAV decoding.  Supports RIFF/WAVE with PCM fmt chunk, mono only.       */
@@ -68,7 +72,7 @@ static uint16_t read_le16(const unsigned char *p)
  * *samples.  Returns 0 on success, -1 on format error, -2 on I/O error.
  * Only supports mono 8-bit unsigned or 16-bit signed PCM.
  */
-int w2c_decode_wav(FILE *in, WavInfo *info, int16_t **samples, size_t *n)
+int w2t_decode_wav(FILE *in, WavInfo *info, int16_t **samples, size_t *n)
 {
 	unsigned char hdr[12];
 	unsigned char chunk[8];
@@ -179,18 +183,18 @@ int w2c_decode_wav(FILE *in, WavInfo *info, int16_t **samples, size_t *n)
  * is the time the line stays at `initial_level` before the first edge;
  * each subsequent entry is the gap between successive edges; and the
  * LAST entry is the tail -- time at the final level from the last edge
- * to the end of the WAV.  This keeps a round-trip cass2wav | wav2cass
+ * to the end of the WAV.  This keeps a round-trip tape2wav | wav2tape
  * lossless in duration count and in total wall-time.
  *
  * Returns the number of durations written.
  *
- * ticks_per_sample_x65536 is the 16.16 fixed-point ratio cpu_hz /
- * sample_rate.  Durations are clamped to UINT32_MAX.
+ * ticks_per_sample_x65536 is the 16.16 fixed-point ratio
+ * time_unit_hz / sample_rate.  Durations are clamped to UINT32_MAX.
  *
  * initial_level_out receives the line's starting level (0 or 1) as
  * classified at sample 0.
  */
-size_t w2c_detect_edges(const int16_t *samples, size_t n,
+size_t w2t_detect_edges(const int16_t *samples, size_t n,
 			float hysteresis,
 			uint32_t ticks_per_sample_x65536,
 			uint32_t *durations, size_t cap,
@@ -236,7 +240,7 @@ size_t w2c_detect_edges(const int16_t *samples, size_t n,
 	}
 
 	/* Tail: time at the final level from the last edge to EOF.
-	 * Preserves lossless round-trip through cass2wav | wav2cass. */
+	 * Preserves lossless round-trip through tape2wav | wav2tape. */
 	if (n > last_edge && out_count < cap) {
 		uint64_t dur_samples = (uint64_t)(n - last_edge);
 		uint64_t dur_ticks =
@@ -250,8 +254,17 @@ size_t w2c_detect_edges(const int16_t *samples, size_t n,
 }
 
 /* ---------------------------------------------------------------------- */
-/* ALTAP001 writer                                                         */
+/* TAPE writer                                                             */
 /* ---------------------------------------------------------------------- */
+
+static void write_le16(FILE *f, uint16_t v)
+{
+	unsigned char b[2] = {
+		(unsigned char)(v & 0xFF),
+		(unsigned char)((v >> 8) & 0xFF),
+	};
+	fwrite(b, 1, 2, f);
+}
 
 static void write_le32(FILE *f, uint32_t v)
 {
@@ -264,17 +277,18 @@ static void write_le32(FILE *f, uint32_t v)
 	fwrite(b, 1, 4, f);
 }
 
-int w2c_write_altap(FILE *out, uint32_t cpu_hz, int initial_level,
-		    const uint32_t *durations, uint32_t count)
+int w2t_write_tape(FILE *out, uint32_t time_unit_hz, int initial_level,
+		   const uint32_t *durations, uint32_t count)
 {
-	unsigned char reserved[3] = {0, 0, 0};
-	if (fwrite(k_magic, 1, CAS_MAGIC_LEN, out) != CAS_MAGIC_LEN)
+	/* 12-byte TAPE header: magic(4) + version(2) + flags(1) + reserved(1)
+	 * + time_unit_hz(4).  Count is implicit from the duration stream. */
+	if (fwrite(k_magic, 1, TAPE_MAGIC_LEN, out) != TAPE_MAGIC_LEN)
 		return -1;
-	write_le32(out, 1u);                     /* version */
-	write_le32(out, cpu_hz);
-	if (fputc(initial_level ? 1 : 0, out) == EOF) return -1;
-	if (fwrite(reserved, 1, 3, out) != 3) return -1;
-	write_le32(out, count);
+	write_le16(out, TAPE_VERSION);
+	if (fputc(initial_level ? 0x01 : 0x00, out) == EOF) return -1;
+	if (fputc(0, out) == EOF) return -1;	/* reserved */
+	write_le32(out, time_unit_hz);
+
 	for (uint32_t i = 0; i < count; i++)
 		write_le32(out, durations[i]);
 	return 0;
@@ -289,7 +303,7 @@ int w2c_write_altap(FILE *out, uint32_t cpu_hz, int initial_level,
 static void usage(FILE *f, const char *prog)
 {
 	fprintf(f,
-		"usage: %s [--hz N] [--hysteresis F] -o out.cass in.wav\n",
+		"usage: %s [--hz N] [--hysteresis F] -o out.tape in.wav\n",
 		prog);
 }
 
@@ -297,13 +311,13 @@ int main(int argc, char **argv)
 {
 	const char *in_path = NULL;
 	const char *out_path = NULL;
-	uint32_t cpu_hz = 2000000u;
+	uint32_t time_unit_hz = 2000000u;
 	float hysteresis = 0.05f;
 
 	for (int i = 1; i < argc; i++) {
 		const char *a = argv[i];
 		if (strcmp(a, "--hz") == 0 && i + 1 < argc) {
-			cpu_hz = (uint32_t)strtoul(argv[++i], NULL, 10);
+			time_unit_hz = (uint32_t)strtoul(argv[++i], NULL, 10);
 		} else if (strcmp(a, "--hysteresis") == 0 && i + 1 < argc) {
 			hysteresis = (float)atof(argv[++i]);
 		} else if (strcmp(a, "-o") == 0 && i + 1 < argc) {
@@ -333,7 +347,7 @@ int main(int argc, char **argv)
 	WavInfo info;
 	int16_t *samples;
 	size_t n;
-	int rc = w2c_decode_wav(in, &info, &samples, &n);
+	int rc = w2t_decode_wav(in, &info, &samples, &n);
 	fclose(in);
 	if (rc != 0) {
 		fprintf(stderr, "%s: %s: %s\n", argv[0], in_path,
@@ -342,7 +356,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
-	uint32_t tps_x65536 = (uint32_t)(((uint64_t)cpu_hz << 16) /
+	uint32_t tps_x65536 = (uint32_t)(((uint64_t)time_unit_hz << 16) /
 					 info.sample_rate);
 	uint32_t *durations = (uint32_t *)malloc(n * sizeof(uint32_t));
 	if (!durations) {
@@ -351,7 +365,7 @@ int main(int argc, char **argv)
 		return 2;
 	}
 	int initial_level = 1;
-	size_t edges = w2c_detect_edges(samples, n, hysteresis, tps_x65536,
+	size_t edges = w2t_detect_edges(samples, n, hysteresis, tps_x65536,
 					durations, n, &initial_level);
 	free(samples);
 
@@ -362,8 +376,8 @@ int main(int argc, char **argv)
 			strerror(errno));
 		return 2;
 	}
-	rc = w2c_write_altap(out, cpu_hz, initial_level, durations,
-			     (uint32_t)edges);
+	rc = w2t_write_tape(out, time_unit_hz, initial_level, durations,
+			    (uint32_t)edges);
 	fclose(out);
 	free(durations);
 	if (rc != 0) {
@@ -373,8 +387,8 @@ int main(int argc, char **argv)
 	}
 
 	fprintf(stderr,
-		"wav2cass: %zu samples @ %u Hz -> %zu edges, cpu_hz=%u\n",
-		n, info.sample_rate, edges, cpu_hz);
+		"wav2tape: %zu samples @ %u Hz -> %zu edges, time_unit_hz=%u\n",
+		n, info.sample_rate, edges, time_unit_hz);
 	return 0;
 }
 

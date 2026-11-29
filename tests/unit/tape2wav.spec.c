@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 
 /*
- * cass2wav.spec.c
+ * tape2wav.spec.c
  *
- * Unit tests for the ALTAP001 -> WAV converter.
+ * Unit tests for the TAPE -> WAV converter.
  */
 
 #ifndef _GNU_SOURCE
@@ -14,7 +14,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
-#include "cass2wav.c"
+#include "tape2wav.c"
 
 #include "test-runner.h"
 
@@ -30,7 +30,7 @@ static int make_temp_path(char *out, size_t cap, const char *tag)
 	int fd;
 	if (!out || cap < 32)
 		return -1;
-	snprintf(out, cap, "/tmp/c2w-%s-XXXXXX", tag);
+	snprintf(out, cap, "/tmp/t2w-%s-XXXXXX", tag);
 	fd = mkstemp(out);
 	if (fd < 0)
 		return -1;
@@ -38,32 +38,36 @@ static int make_temp_path(char *out, size_t cap, const char *tag)
 	return 0;
 }
 
-static int write_raw_altap(const char *path, uint32_t cpu_hz,
-			   int initial_level,
-			   const uint32_t *durations, uint32_t count)
+/*
+ * Hand-build a TAPE file with the canonical 12-byte header plus the
+ * given duration stream.  Used to test that the reader recognises a
+ * format produced by something other than our own writer.
+ */
+static int write_raw_tape(const char *path, uint32_t time_unit_hz,
+			  int initial_level,
+			  const uint32_t *durations, uint32_t count)
 {
 	FILE *f = fopen(path, "wb");
-	unsigned char reserved[3] = {0, 0, 0};
 	if (!f) return -1;
-	fwrite("ALTAP001", 1, 8, f);
-	unsigned char v[4] = {1, 0, 0, 0};
-	fwrite(v, 1, 4, f);
-	unsigned char h[4] = {
-		(unsigned char)(cpu_hz & 0xFF),
-		(unsigned char)((cpu_hz >> 8) & 0xFF),
-		(unsigned char)((cpu_hz >> 16) & 0xFF),
-		(unsigned char)((cpu_hz >> 24) & 0xFF),
+
+	/* Magic(4) "TAPE" */
+	fwrite("TAPE", 1, 4, f);
+	/* Version(2) LE = 1 */
+	unsigned char ver[2] = {1, 0};
+	fwrite(ver, 1, 2, f);
+	/* Flags(1): bit 0 = initial level */
+	fputc(initial_level ? 0x01 : 0x00, f);
+	/* Reserved(1) */
+	fputc(0, f);
+	/* time_unit_hz(4) LE */
+	unsigned char hz[4] = {
+		(unsigned char)(time_unit_hz & 0xFF),
+		(unsigned char)((time_unit_hz >> 8) & 0xFF),
+		(unsigned char)((time_unit_hz >> 16) & 0xFF),
+		(unsigned char)((time_unit_hz >> 24) & 0xFF),
 	};
-	fwrite(h, 1, 4, f);
-	fputc(initial_level ? 1 : 0, f);
-	fwrite(reserved, 1, 3, f);
-	unsigned char c[4] = {
-		(unsigned char)(count & 0xFF),
-		(unsigned char)((count >> 8) & 0xFF),
-		(unsigned char)((count >> 16) & 0xFF),
-		(unsigned char)((count >> 24) & 0xFF),
-	};
-	fwrite(c, 1, 4, f);
+	fwrite(hz, 1, 4, f);
+	/* Durations: count implicit from file size. */
 	for (uint32_t i = 0; i < count; i++) {
 		uint32_t d = durations[i];
 		unsigned char b[4] = {
@@ -80,24 +84,24 @@ static int write_raw_altap(const char *path, uint32_t cpu_hz,
 
 /* ---------------------------------------------------------------------- */
 
-static char *test_read_altap_round_trips(void)
+static char *test_read_tape_round_trips(void)
 {
 	char path[64];
 	uint32_t durs[] = { 100, 200, 300 };
-	if (make_temp_path(path, sizeof(path), "cass") != 0)
+	if (make_temp_path(path, sizeof(path), "tape") != 0)
 		return "mkstemp failed";
-	write_raw_altap(path, 2000000u, 1, durs, 3);
+	write_raw_tape(path, 2000000u, 1, durs, 3);
 
 	FILE *f = fopen(path, "rb");
 	uint32_t hz, count;
 	int level;
 	uint32_t *got;
-	int rc = c2w_read_altap(f, &hz, &level, &got, &count);
+	int rc = t2w_read_tape(f, &hz, &level, &got, &count);
 	fclose(f);
 	unlink(path);
 
 	_it_should(
-		"reads magic, version, cpu_hz, initial_level, count",
+		"reads magic, version, time_unit_hz, initial_level, count",
 		0 == rc
 		&& 2000000u == hz
 		&& 1 == level
@@ -111,24 +115,24 @@ static char *test_read_altap_round_trips(void)
 	return NULL;
 }
 
-static char *test_read_altap_rejects_bad_magic(void)
+static char *test_read_tape_rejects_bad_magic(void)
 {
 	char path[64];
 	if (make_temp_path(path, sizeof(path), "bad") != 0)
 		return "mkstemp failed";
 	FILE *f = fopen(path, "wb");
-	/* 24 bytes of junk -- right size, wrong magic */
-	unsigned char junk[24];
+	/* 16 bytes: wrong magic, otherwise plausible header shape. */
+	unsigned char junk[16];
 	memset(junk, 0, sizeof(junk));
-	memcpy(junk, "NOTALTAP", 8);
-	fwrite(junk, 1, 24, f);
+	memcpy(junk, "XXXX", 4);
+	fwrite(junk, 1, 16, f);
 	fclose(f);
 
 	f = fopen(path, "rb");
 	uint32_t hz, count;
 	int level;
-	uint32_t *got;
-	int rc = c2w_read_altap(f, &hz, &level, &got, &count);
+	uint32_t *got = NULL;
+	int rc = t2w_read_tape(f, &hz, &level, &got, &count);
 	fclose(f);
 	unlink(path);
 	free(got);
@@ -140,17 +144,43 @@ static char *test_read_altap_rejects_bad_magic(void)
 	return NULL;
 }
 
+static char *test_read_tape_rejects_short_file(void)
+{
+	char path[64];
+	if (make_temp_path(path, sizeof(path), "short") != 0)
+		return "mkstemp failed";
+	FILE *f = fopen(path, "wb");
+	/* Fewer than 12 bytes -- can't possibly be a valid header. */
+	fwrite("TAPE", 1, 4, f);
+	fclose(f);
+
+	f = fopen(path, "rb");
+	uint32_t hz, count;
+	int level;
+	uint32_t *got = NULL;
+	int rc = t2w_read_tape(f, &hz, &level, &got, &count);
+	fclose(f);
+	unlink(path);
+	free(got);
+
+	_it_should(
+		"file smaller than the 12-byte header is rejected",
+		-1 == rc
+	);
+	return NULL;
+}
+
 static char *test_synthesize_sample_counts(void)
 {
-	/* cpu_hz 2_000_000, sample_rate 1_000_000 -> 0.5 samples/tick.
+	/* time_unit_hz 2_000_000, sample_rate 1_000_000 -> 0.5 samples/tick.
 	 * 4 durations of 100 ticks each -> 50 samples per duration -> 200 total. */
 	uint32_t durs[] = { 100, 100, 100, 100 };
 	int16_t out[256];
-	size_t n = c2w_synthesize(durs, 4, 1, 2000000u, 1000000u, 1.0f,
+	size_t n = t2w_synthesize(durs, 4, 1, 2000000u, 1000000u, 1.0f,
 				  out, 256);
 
 	_it_should(
-		"sample count matches (sum_ticks * rate / cpu_hz)",
+		"sample count matches (sum_ticks * rate / time_unit_hz)",
 		200 == n
 	);
 	_it_should(
@@ -168,7 +198,7 @@ static char *test_synthesize_capped(void)
 {
 	uint32_t durs[] = { 1000 };   /* would need 500 samples at 0.5 s/t */
 	int16_t out[10];
-	size_t n = c2w_synthesize(durs, 1, 1, 2000000u, 1000000u, 1.0f,
+	size_t n = t2w_synthesize(durs, 1, 1, 2000000u, 1000000u, 1.0f,
 				  out, 10);
 
 	_it_should(
@@ -180,11 +210,11 @@ static char *test_synthesize_capped(void)
 
 static char *test_synthesize_fractional_accumulator(void)
 {
-	/* 3 durations of 1 tick each; 0.5 samples/tick -> fractional
+	/* 6 durations of 1 tick each; 0.5 samples/tick -> fractional
 	 * accumulator should eventually emit 1 whole sample per 2 durations. */
-	uint32_t durs[] = { 1, 1, 1, 1, 1, 1 };   /* 6 ticks total -> 3 samples */
+	uint32_t durs[] = { 1, 1, 1, 1, 1, 1 };
 	int16_t out[8];
-	size_t n = c2w_synthesize(durs, 6, 1, 2000000u, 1000000u, 1.0f,
+	size_t n = t2w_synthesize(durs, 6, 1, 2000000u, 1000000u, 1.0f,
 				  out, 8);
 
 	_it_should(
@@ -201,7 +231,7 @@ static char *test_write_wav_header_well_formed(void)
 	if (make_temp_path(path, sizeof(path), "wav") != 0)
 		return "mkstemp failed";
 	FILE *f = fopen(path, "wb");
-	int rc = c2w_write_wav(f, 44100u, samples, 4);
+	int rc = t2w_write_wav(f, 44100u, samples, 4);
 	fclose(f);
 	_it_should(
 		"write returns 0",
@@ -230,8 +260,9 @@ static char *test_write_wav_header_well_formed(void)
 
 static char *run_tests(void)
 {
-	_run_test(test_read_altap_round_trips);
-	_run_test(test_read_altap_rejects_bad_magic);
+	_run_test(test_read_tape_round_trips);
+	_run_test(test_read_tape_rejects_bad_magic);
+	_run_test(test_read_tape_rejects_short_file);
 	_run_test(test_synthesize_sample_counts);
 	_run_test(test_synthesize_capped);
 	_run_test(test_synthesize_fractional_accumulator);

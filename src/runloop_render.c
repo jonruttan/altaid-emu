@@ -10,7 +10,7 @@
 
 #include "runloop_render.h"
 
-#include "cassette.h"
+#include "tape.h"
 #include "io.h"
 #include "panel_ansi.h"
 #include "panel_text.h"

@@ -32,11 +32,11 @@ static char *test_version_exits_success(void)
 	return NULL;
 }
 
-static char *test_cass_play_requires_file(void)
+static char *test_tape_play_requires_file(void)
 {
 	_it_should(
-		"exit non-zero for --cass-play without --cass",
-		0 != helper_system_status("./altaid-emu --cass-play")
+		"exit non-zero for --tape-play without --tape",
+		0 != helper_system_status("./altaid-emu --tape-play")
 	);
 
 	return NULL;
@@ -46,7 +46,7 @@ static char *run_tests(void)
 {
 	_run_test(test_help_exits_success);
 	_run_test(test_version_exits_success);
-	_run_test(test_cass_play_requires_file);
+	_run_test(test_tape_play_requires_file);
 
 	return NULL;
 }

@@ -1,18 +1,18 @@
 /* SPDX-License-Identifier: MIT */
 
-#ifndef ALTAID_EMU_CASSETTE_H
-#define ALTAID_EMU_CASSETTE_H
+#ifndef ALTAID_EMU_TAPE_H
+#define ALTAID_EMU_TAPE_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 /*
-* Minimal digital-cassette model.
+* Minimal digital-tape model.
 *
 * Hardware view (ALTAID05):
-*  - ROM drives cassette output by writing bit0 to OUT 0x44 (CASSETTE).
-*  - ROM samples cassette input on IN 0x40 bit6 (INPUT_PORT).
+*  - ROM drives tape output by writing bit0 to OUT 0x44 (tape output latch).
+*  - ROM samples tape input on IN 0x40 bit6 (INPUT_PORT).
 *
 * Emulator strategy:
 *  - Record/play back edge timings (durations between level changes)
@@ -26,10 +26,10 @@
  * live in a single enum rather than two bools. "attached" is a separate
  * dimension (you can be attached but stopped).
  */
-enum cassette_state {
-	CASSETTE_STOPPED = 0,
-	CASSETTE_PLAYING = 1,
-	CASSETTE_RECORDING = 2,
+enum tape_transport {
+	TAPE_TRANSPORT_STOPPED = 0,
+	TAPE_TRANSPORT_PLAYING = 1,
+	TAPE_TRANSPORT_RECORDING = 2,
 };
 
 typedef struct {
@@ -43,7 +43,7 @@ typedef struct {
 	bool		in_level; /* current level presented to the machine */
 
 	/* transport state */
-	enum cassette_state	state;
+	enum tape_transport	state;
 
 	/* playback */
 	bool		play_level;
@@ -58,30 +58,30 @@ typedef struct {
 	uint32_t	*durations;
 	size_t		dur_count;
 	size_t		dur_cap;
-} Cassette;
+} Tape;
 
-void cassette_init(Cassette *c, uint32_t cpu_hz);
-void cassette_free(Cassette *c);
+void tape_init(Tape *c, uint32_t cpu_hz);
+void tape_free(Tape *c);
 
 /* Attach a tape image (loads if it exists; otherwise attaches empty). */
-bool cassette_open(Cassette *c, const char *path);
+bool tape_open(Tape *c, const char *path);
 
 /* Persist current tape contents to the attached file. */
-bool cassette_save(Cassette *c);
+bool tape_save(Tape *c);
 
 /* Transport */
-void cassette_stop(Cassette *c);
-void cassette_rewind(Cassette *c);
-void cassette_ff(Cassette *c, uint32_t seconds, uint64_t now_tick);
-void cassette_start_play(Cassette *c, uint64_t now_tick);
-void cassette_start_record(Cassette *c, uint64_t now_tick);
+void tape_stop(Tape *c);
+void tape_rewind(Tape *c);
+void tape_ff(Tape *c, uint32_t seconds, uint64_t now_tick);
+void tape_start_play(Tape *c, uint64_t now_tick);
+void tape_start_record(Tape *c, uint64_t now_tick);
 
 /* Called when OUT 0x44 changes while recording. */
-void cassette_on_out_change(Cassette *c, uint64_t tick, bool new_level);
+void tape_on_out_change(Tape *c, uint64_t tick, bool new_level);
 
-/* Sample cassette input level at a given tick (returns idle when stopped). */
-bool cassette_in_level_at(Cassette *c, uint64_t tick);
+/* Sample tape input level at a given tick (returns idle when stopped). */
+bool tape_in_level_at(Tape *c, uint64_t tick);
 
-const char *cassette_status(const Cassette *c);
+const char *tape_status(const Tape *c);
 
-#endif /* ALTAID_EMU_CASSETTE_H */
+#endif /* ALTAID_EMU_TAPE_H */

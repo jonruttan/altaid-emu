@@ -16,7 +16,7 @@
 
 #include "i8080.c"
 #include "serial.c"
-#include "cassette.c"
+#include "tape.c"
 #include "altaid_hw.c"
 #include "emu_core.c"
 #include "stateio.c"

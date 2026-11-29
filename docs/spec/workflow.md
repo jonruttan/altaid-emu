@@ -12,7 +12,7 @@ prevent regressions, or simplify contribution.
 ## Where things live
 
 - `docs/` : documentation for humans (usage + contributor notes).
-  - User docs: memory/port map, cassette, persistence, troubleshooting.
+  - User docs: memory/port map, tape, persistence, troubleshooting.
   - Contributor docs: `docs/spec/style.md`, `docs/spec/commit-guidelines.md`,
     `docs/architecture.md`, `docs/spec/release.md`.
 - `docs/spec/` : product specs (current + v1) and workflow for maintaining them.
@@ -37,7 +37,7 @@ For each slice:
 - If you change behavior or defaults, update **at least one** of:
   - `docs/spec/project_spec_current.md`
   - relevant subsystem docs (`docs/port-map.md`, `docs/memory-map.md`,
-    `docs/cassette.md`, `docs/persistence.md`, `docs/fidelity.md`)
+    `docs/tape.md`, `docs/persistence.md`, `docs/fidelity.md`)
   - `README.md` (if it affects “how to run it”)
 - If you complete a v1.0 target, reflect it in **current spec**, and update the
   v1 document to mark/adjust the item.

@@ -275,13 +275,13 @@ static char *test_parse_args_realtime_precedence(void)
 	return NULL;
 }
 
-static char *test_parse_args_sets_cassette_and_persistence_specs(void)
+static char *test_parse_args_sets_tape_and_persistence_specs(void)
 {
 	struct Config cfg;
 	char *argv[] = {
 		"prog",
-		"--cass", "tape.altap",
-		"--cass-play",
+		"--tape", "tape.tape",
+		"--tape-play",
 		"--load", "state:load.state",
 		"--save", "state:save.state",
 		"--default", "state:altaid.state",
@@ -296,11 +296,11 @@ static char *test_parse_args_sets_cassette_and_persistence_specs(void)
 
 	reset_getopt();
 	_it_should(
-		"parse args records cassette and load/save/default specs",
+		"parse args records tape and load/save/default specs",
 		0 == cli_parse_args(argc, argv, &cfg)
-		&& 0 == strcmp(cfg.cassette_path, "tape.altap")
-		&& true == cfg.cassette_play
-		&& false == cfg.cassette_rec
+		&& 0 == strcmp(cfg.tape_path, "tape.tape")
+		&& true == cfg.tape_play
+		&& false == cfg.tape_rec
 		&& 3u == cfg.load_count
 		&& IO_SPEC_STATE == cfg.load_specs[0].kind
 		&& 0 == strcmp(cfg.load_specs[0].path, "load.state")
@@ -574,7 +574,7 @@ static char *run_tests(void)
 	_run_test(test_parse_args_more_flags);
 	_run_test(test_parse_args_panel_compact_precedence);
 	_run_test(test_parse_args_realtime_precedence);
-	_run_test(test_parse_args_sets_cassette_and_persistence_specs);
+	_run_test(test_parse_args_sets_tape_and_persistence_specs);
 	_run_test(test_parse_args_rejects_bad_spec);
 	_run_test(test_parse_args_serial_in);
 	_run_test(test_parse_args_defaults_serial_in_unset);

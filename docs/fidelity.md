@@ -43,14 +43,14 @@ boundary (e.g. 150 ms, our previous default), presses become intermittent
 because alignment of the press against the `FP_SW_PTR` cycle determines
 whether the counter reaches 8.
 
-## Cassette
+## Tape
 
-Cassette is modeled as a **digital level stream**. There is no attempt to decode real audio.
+Tape is modeled as a **digital level stream**. There is no attempt to decode real audio.
 
 ## Not implemented
 
 - S-100 bus devices / disk controllers
 - CP/M-style BIOS/BDOS device set
-- Precise analog effects (cassette audio, line noise, etc.)
+- Precise analog effects (tape audio, line noise, etc.)
 
-See also: `docs/port-map.md`, `docs/memory-map.md`, `docs/cassette.md`.
+See also: `docs/port-map.md`, `docs/memory-map.md`, `docs/tape.md`.

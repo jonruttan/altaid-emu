@@ -4,7 +4,7 @@
 #define ALTAID_EMU_CORE_H
 
 #include "altaid_hw.h"
-#include "cassette.h"
+#include "tape.h"
 #include "i8080.h"
 #include "serial.h"
 
@@ -33,7 +33,7 @@ struct EmuCore {
 	AltaidHW	hw;
 	SerialDev	ser;
 
-	Cassette	cas;
+	Tape	cas;
 	bool		cas_attached;
 
 	uint64_t	timer_period;

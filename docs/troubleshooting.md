@@ -37,7 +37,7 @@ If you want to run on a Windows host, prefer a Unix-like environment (for exampl
 - Some systems need a slave side kept open. The emulator opens the slave in raw mode to avoid EIO.
 - If you still see nothing, try another terminal program (e.g. `screen` vs `minicom`).
 
-## Cassette load fails
+## Tape load fails
 
-- Confirm you attached a file with `--cass` and selected `--cass-play` or `--cass-rec`.
+- Confirm you attached a file with `--tape` and selected `--tape-play` or `--tape-rec`.
 - This emulator uses a **digital edge-timing file**, not WAV audio.

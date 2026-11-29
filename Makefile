@@ -23,17 +23,17 @@ all: altaid-emu tools
 altaid-emu: $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $(OBJS) $(PLATFORM_LIBS)
 
-# Standalone converter tools (ALTAP001 <-> WAV).  Self-contained -- no
+# Standalone converter tools (TAPE <-> WAV).  Self-contained -- no
 # dependency on the emu's objects -- so they build independently and
 # unit-test without dragging the emulator in.
-TOOL_BINS := tools/wav2cass tools/cass2wav
+TOOL_BINS := tools/wav2tape tools/tape2wav
 
 tools: $(TOOL_BINS)
 
-tools/wav2cass: tools/wav2cass.c
+tools/wav2tape: tools/wav2tape.c
 	$(CC) $(CFLAGS) -o $@ $<
 
-tools/cass2wav: tools/cass2wav.c
+tools/tape2wav: tools/tape2wav.c
 	$(CC) $(CFLAGS) -o $@ $<
 
 %.o: %.c

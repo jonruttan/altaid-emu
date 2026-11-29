@@ -16,7 +16,7 @@ Responsibilities:
 - Intel 8080 CPU (`i8080.c`)
 - Altaid memory/I/O model (`altaid_hw.c`)
 - Bit-level serial encode/decode (`serial.c`)
-- Cassette digital-level model (`cassette.c`)
+- Tape digital-level model (`tape.c`)
 - Tick-based timing (t-states / `ser.tick`)
 
 Rules:

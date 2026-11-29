@@ -35,7 +35,7 @@ under `tests/unit/` and `tests/e2e`.
 
 - C99
 - No dynamic allocation in hot loops unless necessary
-- Keep serial/cassette timing deterministic
+- Keep serial/tape timing deterministic
 
 ## Coding style
 

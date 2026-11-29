@@ -89,12 +89,12 @@ static char *test_runloop_emu_host_runloop(void)
 	return NULL;
 }
 
-static char *test_runloop_cassette_open(void)
+static char *test_runloop_tape_open(void)
 {
 	return NULL;
 }
 
-static char *test_runloop_cassette_save(void)
+static char *test_runloop_tape_save(void)
 {
 	return NULL;
 }
@@ -117,7 +117,7 @@ static char *run_tests(void)
 	_run_test(test_runloop_panel_render);
 	_run_test(test_runloop_realtime_throttle);
 	_run_test(test_runloop_emu_host_runloop);
-	_run_test(test_runloop_cassette_open);
-	_run_test(test_runloop_cassette_save);
+	_run_test(test_runloop_tape_open);
+	_run_test(test_runloop_tape_save);
 	return NULL;
 }

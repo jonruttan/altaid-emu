@@ -48,7 +48,7 @@ to failure:
   where the caller doesn't need to distinguish kinds of failure.  Return
   `true` on success, `false` on failure.  If the routine can surface a
   human-readable reason, take a `char *err, unsigned err_cap` pair and
-  populate it on failure (see `stateio_save_state`, `cassette_open`).
+  populate it on failure (see `stateio_save_state`, `tape_open`).
 - **`int`** — use when the caller may want to bubble a non-zero status
   up without re-interpreting it.  Return `0` on success, negative on
   failure (`emu_init`, `emu_run`, `cli_parse_args` with `-2` for usage

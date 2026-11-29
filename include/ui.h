@@ -20,7 +20,7 @@ typedef struct {
 
 	char	state_path[512];
 	char	ram_path[512];
-	char	cass_path[512];
+	char	tape_path[512];
 
 	bool	prompt_active;
 	char	prompt_buf[512];
@@ -31,13 +31,13 @@ typedef struct {
 	bool	req_ram_save;
 	bool	req_ram_load;
 
-	bool	req_cass_attach;
-	bool	req_cass_save;
-	bool	req_cass_play;
-	bool	req_cass_rec;
-	bool	req_cass_stop;
-	bool	req_cass_rewind;
-	bool	req_cass_ff;
+	bool	req_tape_attach;
+	bool	req_tape_save;
+	bool	req_tape_play;
+	bool	req_tape_rec;
+	bool	req_tape_stop;
+	bool	req_tape_rewind;
+	bool	req_tape_ff;
 
 	bool	panel_prefix;	/* saw Ctrl-P */
 	bool	show_panel;	/* toggle live panel rendering */
