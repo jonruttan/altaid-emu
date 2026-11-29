@@ -25,8 +25,21 @@ struct EmuCoreConfig {
 	uint32_t	baud;
 };
 
+struct EmuCore;
+
+/*
+ * Optional per-instruction hook, called before each instruction executes
+ * with the state it is about to run from.  The core itself never does host
+ * I/O; a host installs a hook to write a trace.  Runtime-only: not part of
+ * a state snapshot, and cleared by emu_core_init().
+ */
+typedef void (*emu_core_trace_fn)(void *user, const struct EmuCore *core);
+
 struct EmuCore {
 	struct EmuCoreConfig	cfg;
+
+	emu_core_trace_fn	trace;
+	void			*trace_user;
 
 	I8080		cpu;
 	I8080Bus	bus;
@@ -53,6 +66,13 @@ void emu_core_reset(struct EmuCore *core);
 
 /* Run the core for at most batch_cycles worth of emulated ticks. */
 void emu_core_run_batch(struct EmuCore *core, uint64_t batch_cycles);
+
+/*
+ * Format the state the next instruction runs from as one line, without a
+ * newline: tick, PC, opcode, A, flags, BC, DE, HL, SP.  Returns the length
+ * written (0 if cap is too small).
+ */
+size_t emu_core_trace_line(const struct EmuCore *core, char *dst, size_t cap);
 
 /* Pop decoded TX bytes produced by the emulated machine. */
 size_t emu_core_tx_pop(struct EmuCore *core, uint8_t *dst, size_t cap);

@@ -13,6 +13,7 @@ SRC_ALL := $(shell find src -type f -name '*.c' -print | LC_ALL=C sort)
 LIB_SRCS := $(filter-out src/main.c,$(SRC_ALL))
 
 OBJS = $(SRC_ALL:.c=.o)
+DEPS = $(OBJS:.o=.d)
 
 TEST_RUNNER ?= tests/test-runner/test-runner.sh
 TEST_PATH ?= tests
@@ -36,11 +37,15 @@ tools/wav2tape: tools/wav2tape.c
 tools/tape2wav: tools/tape2wav.c
 	$(CC) $(CFLAGS) -o $@ $<
 
+# -MMD writes a .d file beside each object naming the headers it read, so a
+# header change rebuilds every object that includes it.
 %.o: %.c
-	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
+	$(CC) $(CFLAGS) $(INCLUDES) -MMD -MP -c $< -o $@
+
+-include $(DEPS)
 
 clean:
-	rm -f $(OBJS) altaid-emu $(TOOL_BINS)
+	rm -f $(OBJS) $(DEPS) altaid-emu $(TOOL_BINS)
 
 distclean: clean
 

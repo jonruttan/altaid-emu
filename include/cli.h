@@ -121,6 +121,12 @@ struct Config {
 	bool		snapshot_on_port_set;
 	uint8_t		snapshot_on_port;
 	const char	*snapshot_on_port_path;
+
+	/*
+	 * CPU trace: one line per instruction, written to this file ("-"
+	 * for stderr).  NULL = no trace.  Large: pair with --run-ms.
+	 */
+	const char	*trace_cpu_path;
 };
 
 void cli_usage(const char *argv0);

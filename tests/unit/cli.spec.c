@@ -416,6 +416,38 @@ static char *test_parse_args_serial_in(void)
 	return NULL;
 }
 
+static char *test_parse_args_trace_cpu(void)
+{
+	struct Config cfg;
+	struct Config cfg_none;
+	char *argv[] = { "prog", "rom.bin", "--trace-cpu", "t.log", NULL };
+	char *argv_none[] = { "prog", "rom.bin", NULL };
+	char *argv_missing[] = { "prog", "rom.bin", "--trace-cpu", NULL };
+
+	reset_getopt();
+	_it_should(
+		"--trace-cpu takes the file to write",
+		0 == cli_parse_args(4, argv, &cfg)
+		&& NULL != cfg.trace_cpu_path
+		&& 0 == strcmp(cfg.trace_cpu_path, "t.log")
+	);
+
+	reset_getopt();
+	_it_should(
+		"no trace is written by default",
+		0 == cli_parse_args(2, argv_none, &cfg_none)
+		&& NULL == cfg_none.trace_cpu_path
+	);
+
+	reset_getopt();
+	_it_should(
+		"--trace-cpu without a file is a usage error",
+		-2 == cli_parse_args(3, argv_missing, &cfg)
+	);
+
+	return NULL;
+}
+
 static char *test_parse_args_defaults_serial_in_unset(void)
 {
 	struct Config cfg;
@@ -578,6 +610,7 @@ static char *run_tests(void)
 	_run_test(test_parse_args_rejects_bad_spec);
 	_run_test(test_parse_args_serial_in);
 	_run_test(test_parse_args_defaults_serial_in_unset);
+	_run_test(test_parse_args_trace_cpu);
 	_run_test(test_parse_args_help_version_without_rom);
 	_run_test(test_parse_args_rejects_extra_arg);
 	_run_test(test_parse_args_rejects_bad_values);

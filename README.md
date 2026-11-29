@@ -189,6 +189,7 @@ Other:
 - `--turbo`: run as fast as possible (may use 100% CPU)
   - In `--realtime` mode the emulator sleeps using `select()` and wakes early on keyboard/PTY input, so it stays responsive without burning CPU.
 - `-l, --log <file>`: write diagnostics to a log file
+- `--trace-cpu <file>`: write one line per instruction (tick, PC, opcode, registers); large, so pair with `--run-ms`
 - `-q, --quiet`: suppress most diagnostics
 - `-n, --headless`: do not enter terminal raw mode and do not enable front-panel keybindings
 

@@ -54,6 +54,8 @@ void emu_core_init(struct EmuCore *core, uint32_t cpu_hz, uint32_t baud)
 
 	core->cfg.cpu_hz = cpu_hz;
 	core->cfg.baud = baud;
+	core->trace = NULL;
+	core->trace_user = NULL;
 
 	altaid_hw_init(&core->hw);
 
@@ -99,6 +101,68 @@ void emu_core_reset(struct EmuCore *core)
 
 	if (core->cas_attached)
 	tape_stop(&core->cas);
+}
+
+static char *put_hex(char *p, uint32_t v, int digits)
+{
+	static const char hex[] = "0123456789ABCDEF";
+	int i;
+
+	for (i = digits - 1; i >= 0; i--)
+		*p++ = hex[(v >> (4 * i)) & 0x0Fu];
+	return p;
+}
+
+static char *put_str(char *p, const char *s)
+{
+	while (*s)
+		*p++ = *s++;
+	return p;
+}
+
+size_t emu_core_trace_line(const struct EmuCore *core, char *dst, size_t cap)
+{
+	const I8080 *c;
+	char dec[24];
+	char *p;
+	uint64_t tick;
+	uint8_t op;
+	int n;
+
+	if (!core || !dst || cap < 80) return 0;
+
+	c = &core->cpu;
+	/* A memory read has no side effects in this machine. */
+	op = altaid_mem_read((I8080Bus *)&core->bus, c->pc);
+
+	tick = core->ser.tick;
+	n = 0;
+	do {
+		dec[n++] = (char)('0' + (int)(tick % 10u));
+		tick /= 10u;
+	} while (tick != 0);
+
+	p = dst;
+	while (n > 0)
+		*p++ = dec[--n];
+	p = put_str(p, " PC=");
+	p = put_hex(p, c->pc, 4);
+	p = put_str(p, " OP=");
+	p = put_hex(p, op, 2);
+	p = put_str(p, " A=");
+	p = put_hex(p, c->a, 2);
+	p = put_str(p, " F=");
+	p = put_hex(p, i8080_flags(c), 2);
+	p = put_str(p, " BC=");
+	p = put_hex(p, (uint32_t)(c->b << 8) | c->c, 4);
+	p = put_str(p, " DE=");
+	p = put_hex(p, (uint32_t)(c->d << 8) | c->e, 4);
+	p = put_str(p, " HL=");
+	p = put_hex(p, (uint32_t)(c->h << 8) | c->l, 4);
+	p = put_str(p, " SP=");
+	p = put_hex(p, c->sp, 4);
+	*p = '\0';
+	return (size_t)(p - dst);
 }
 
 static void set_hw_lines(struct EmuCore *core)
@@ -155,13 +219,17 @@ void emu_core_run_batch(struct EmuCore *core, uint64_t batch_cycles)
 
 		set_hw_lines(core);
 
+		if (core->trace)
+			core->trace(core->trace_user, core);
+
 		t = i8080_step(&core->cpu, &core->bus);
 		serial_advance(&core->ser, (uint32_t)t);
 
 		/* Service pending interrupt (RST7) on RX start-bit edge. */
 		if (core->ser.rx_irq_latched && core->cpu.inte) {
 			core->ser.rx_irq_latched = false;
-			i8080_intr_service(&core->cpu, &core->bus, 7);
+			t = i8080_intr_service(&core->cpu, &core->bus, 7);
+			serial_advance(&core->ser, (uint32_t)t);
 		}
 
 		/* TX: decode into the core TX buffer. */

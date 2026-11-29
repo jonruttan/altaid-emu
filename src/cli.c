@@ -227,6 +227,9 @@ void cli_usage(const char *argv0)
 		"                            (default: spin-halt until --run-ms elapses).\n"
 		"      --boot-baud <rate>    Press the matching data switch at tick 0 so the\n"
 		"                            cold-boot scan selects <rate>.  Valid: 9600|19200|38400.\n"
+		"      --trace-cpu <file>    Write one line per instruction (tick, PC, opcode,\n"
+		"                            registers) to <file>, or '-' for stderr.  Large:\n"
+		"                            pair with --run-ms.\n"
 		"      --snapshot-on-port <port>:<path>\n"
 		"                            When the CPU executes OUT <port>, write a state\n"
 		"                            snapshot to <path>.  Port is decimal or 0xHEX.\n"
@@ -278,6 +281,7 @@ int cli_parse_args(int argc, char **argv, struct Config *cfg)
 		{"exit-on-hlt",      no_argument,       0,  4 },
 		{"boot-baud",        required_argument, 0,  5 },
 		{"snapshot-on-port", required_argument, 0,  6 },
+		{"trace-cpu",        required_argument, 0,  7 },
 		{"help",          no_argument,       0, 'h'},
 		{"version",       no_argument,       0, 'V'},
 		{0, 0, 0, 0},
@@ -441,6 +445,11 @@ int cli_parse_args(int argc, char **argv, struct Config *cfg)
 		case 'T':
 			if (parse_u32(optarg, &cfg->max_run_ms) < 0)
 				return -2;
+			break;
+		case 7: /* --trace-cpu <file> */
+			if (!optarg || !*optarg)
+				return -2;
+			cfg->trace_cpu_path = optarg;
 			break;
 		case 4: /* --exit-on-hlt */
 			cfg->exit_on_hlt = true;

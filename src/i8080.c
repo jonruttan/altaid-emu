@@ -3,7 +3,16 @@
 #include "i8080.h"
 #include <string.h>
 
-// We keep EI-pending state in a private static (single CPU instance, minimalist).
+/*
+ * Intel 8080 core.
+ *
+ * Flag notes (these differ from the 8085 and the Z80):
+ * - Subtraction is a + ~x + !borrow, so AC is the carry out of bit 3 of
+ *   that addition: set when the low nibble does NOT borrow.
+ * - ANA/ANI set AC to the OR of bit 3 of the two operands.
+ * - The undocumented opcodes are duplicates: 08/10/18/20/28/30/38 = NOP,
+ *   CB = JMP, D9 = RET, DD/ED/FD = CALL.
+ */
 
 static inline uint16_t HL(const I8080 *c) { return (uint16_t)((uint16_t)c->h<<8) | c->l; }
 static inline void setHL(I8080 *c, uint16_t v) { c->h=(uint8_t)(v>>8); c->l=(uint8_t)v; }
@@ -96,9 +105,10 @@ static inline void set_r(I8080 *c, I8080Bus *b, int r, uint8_t v)
 static inline void add8(I8080 *c, uint8_t x, bool with_carry)
 {
 	uint16_t a = c->a;
-	uint16_t y = (uint16_t)x + ((with_carry && c->cy) ? 1u : 0u);
+	uint16_t ci = (with_carry && c->cy) ? 1u : 0u;
+	uint16_t y = (uint16_t)x + ci;
 	uint16_t r = a + y;
-	c->ac = ((a & 0x0F) + (y & 0x0F)) > 0x0F;
+	c->ac = ((a & 0x0F) + (x & 0x0F) + ci) > 0x0F;
 	c->cy = r > 0xFF;
 	c->a  = (uint8_t)r;
 	set_zsp(c, c->a);
@@ -107,8 +117,9 @@ static inline void sub8(I8080 *c, uint8_t x, bool with_borrow)
 {
 	uint16_t a = c->a;
 	uint16_t y = (uint16_t)x + ((with_borrow && c->cy) ? 1u : 0u);
+	uint16_t bw = (with_borrow && c->cy) ? 1u : 0u;
 	uint16_t r = a - y;
-	c->ac = ((a & 0x0F) < (y & 0x0F));
+	c->ac = ((a & 0x0F) + ((~x) & 0x0F) + (1u - bw)) > 0x0F;
 	c->cy = a < y;
 	c->a  = (uint8_t)r;
 	set_zsp(c, c->a);
@@ -117,16 +128,16 @@ static inline void cmp8(I8080 *c, uint8_t x)
 {
 	uint16_t a = c->a;
 	uint16_t r = a - x;
-	c->ac = ((a & 0x0F) < (x & 0x0F));
+	c->ac = ((a & 0x0F) + ((~x) & 0x0F) + 1u) > 0x0F;
 	c->cy = a < x;
 	set_zsp(c, (uint8_t)r);
 }
 
 static inline void ana8(I8080 *c, uint8_t x)
 {
+	c->ac = ((c->a | x) & 0x08) != 0;
 	c->a &= x;
 	c->cy = false;
-	c->ac = true;
 	set_zsp(c, c->a);
 }
 static inline void xra8(I8080 *c, uint8_t x)
@@ -154,7 +165,7 @@ static inline uint8_t inr8(I8080 *c, uint8_t v)
 static inline uint8_t dcr8(I8080 *c, uint8_t v)
 {
 	uint8_t r = (uint8_t)(v - 1u);
-	c->ac = ((v & 0x0F) == 0x00);
+	c->ac = ((v & 0x0F) != 0x00);
 	set_zsp(c, r);
 	return r;
 }
@@ -190,6 +201,11 @@ static inline bool cond(const I8080 *c, int cc)
 	}
 }
 
+uint8_t i8080_flags(const I8080 *cpu)
+{
+	return pack_flags(cpu);
+}
+
 void i8080_reset(I8080 *cpu)
 {
 	memset(cpu, 0, sizeof(*cpu));
@@ -206,14 +222,14 @@ void i8080_set_ei_pending(I8080 *cpu)
 	cpu->ei_pending = true;
 }
 
-void i8080_intr_service(I8080 *cpu, I8080Bus *bus, uint8_t rst_vector)
+int i8080_intr_service(I8080 *cpu, I8080Bus *bus, uint8_t rst_vector)
 {
-	// 8080 interrupt acknowledge behaves like executing RST n, with 11 t-states.
-	// Emulator is responsible for accounting cycles externally.
+	/* Interrupt acknowledge behaves like executing RST n: 11 t-states. */
 	cpu->halted = false;
 	cpu->inte = false;
 	push16(cpu, bus, cpu->pc);
 	cpu->pc = (uint16_t)((rst_vector & 7u) * 8u);
+	return 11;
 }
 
 int i8080_step(I8080 *c, I8080Bus *b)
@@ -342,25 +358,25 @@ int i8080_step(I8080 *c, I8080Bus *b)
 	case 0x3A: { uint8_t lo=rd(b,c->pc++), hi=rd(b,c->pc++); uint16_t a=(uint16_t)((uint16_t)hi<<8)|lo; c->a=rd(b,a); t=13; } break; // LDA
 
 		// XCHG/XTHL/SPHL/PCHL
-	case 0xEB: { uint8_t th=c->h, tl=c->l; c->h=c->d; c->l=c->e; c->d=th; c->e=tl; t=5; } break;
+	case 0xEB: { uint8_t th=c->h, tl=c->l; c->h=c->d; c->l=c->e; c->d=th; c->e=tl; t=4; } break;
 	case 0xE3: { uint8_t lo=rd(b,c->sp); uint8_t hi=rd(b,(uint16_t)(c->sp+1)); wr(b,c->sp,c->l); wr(b,(uint16_t)(c->sp+1),c->h); c->l=lo; c->h=hi; t=18; } break;
 	case 0xF9: c->sp = HL(c); t=5; break;
 	case 0xE9: c->pc = HL(c); t=5; break;
 
 		// JMP and Jcond
-	case 0xC3: { uint8_t lo=rd(b,c->pc++), hi=rd(b,c->pc++); c->pc=(uint16_t)((uint16_t)hi<<8)|lo; t=10; } break;
+	case 0xC3: case 0xCB: { uint8_t lo=rd(b,c->pc++), hi=rd(b,c->pc++); c->pc=(uint16_t)((uint16_t)hi<<8)|lo; t=10; } break;
 	case 0xC2: case 0xCA: case 0xD2: case 0xDA: case 0xE2: case 0xEA: case 0xF2: case 0xFA: {
 			int cc = (op>>3)&7; uint8_t lo=rd(b,c->pc++), hi=rd(b,c->pc++); uint16_t a=(uint16_t)((uint16_t)hi<<8)|lo; if (cond(c,cc)) c->pc=a; t=10;
 		} break;
 
 		// CALL and Ccond
-	case 0xCD: { uint8_t lo=rd(b,c->pc++), hi=rd(b,c->pc++); uint16_t a=(uint16_t)((uint16_t)hi<<8)|lo; push16(c,b,c->pc); c->pc=a; t=17; } break;
+	case 0xCD: case 0xDD: case 0xED: case 0xFD: { uint8_t lo=rd(b,c->pc++), hi=rd(b,c->pc++); uint16_t a=(uint16_t)((uint16_t)hi<<8)|lo; push16(c,b,c->pc); c->pc=a; t=17; } break;
 	case 0xC4: case 0xCC: case 0xD4: case 0xDC: case 0xE4: case 0xEC: case 0xF4: case 0xFC: {
 			int cc=(op>>3)&7; uint8_t lo=rd(b,c->pc++), hi=rd(b,c->pc++); uint16_t a=(uint16_t)((uint16_t)hi<<8)|lo; if (cond(c,cc)) { push16(c,b,c->pc); c->pc=a; t=17; } else { t=11; }
 		} break;
 
 		// RET and Rcond
-	case 0xC9: c->pc = pop16(c,b); t=10; break;
+	case 0xC9: case 0xD9: c->pc = pop16(c,b); t=10; break;
 	case 0xC0: case 0xC8: case 0xD0: case 0xD8: case 0xE0: case 0xE8: case 0xF0: case 0xF8: {
 			int cc=(op>>3)&7; if (cond(c,cc)) { c->pc=pop16(c,b); t=11; } else { t=5; }
 		} break;
@@ -396,7 +412,8 @@ int i8080_step(I8080 *c, I8080Bus *b)
 	case 0xD3: { uint8_t p=rd(b,c->pc++); out(b,p,c->a); t=10; } break;
 
 		// EI/DI
-	case 0xF3: c->inte=false; c->ei_pending=false; t=4; break;
+	/* DI right after EI wins: the pending enable is dropped. */
+	case 0xF3: c->inte=false; c->ei_pending=false; apply_ei_after=false; t=4; break;
 	case 0xFB: i8080_set_ei_pending(c); t=4; break;
 
 		// HLT

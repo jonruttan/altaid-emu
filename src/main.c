@@ -10,6 +10,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static volatile sig_atomic_t g_stop;
 static volatile sig_atomic_t g_winch;
@@ -23,10 +24,21 @@ static void on_signal(int sig)
 	g_stop = 1;
 }
 
+static void trace_cpu_line(void *user, const struct EmuCore *core)
+{
+	char line[96];
+
+	if (emu_core_trace_line(core, line, sizeof(line)) == 0)
+		return;
+	fputs(line, (FILE *)user);
+	fputc('\n', (FILE *)user);
+}
+
 int main(int argc, char **argv)
 {
 	struct Config cfg;
 	struct Emu emu;
+	FILE *trace_fp = NULL;
 	int rc;
 
 	/* Keep terminal output immediate (UI correctness + logs). */
@@ -84,6 +96,22 @@ int main(int argc, char **argv)
 	emu.core.hw.snapshot_on_port = cfg.snapshot_on_port;
 	emu.core.hw.snapshot_requested = false;
 
+	if (cfg.trace_cpu_path) {
+		if (strcmp(cfg.trace_cpu_path, "-") == 0)
+			trace_fp = stderr;
+		else
+			trace_fp = fopen(cfg.trace_cpu_path, "w");
+		if (!trace_fp) {
+			fprintf(stderr, "--trace-cpu: cannot open %s\n",
+				cfg.trace_cpu_path);
+			emu_shutdown(&emu);
+			log_close();
+			return 1;
+		}
+		emu.core.trace = trace_cpu_line;
+		emu.core.trace_user = trace_fp;
+	}
+
 	/*
 	 * --boot-baud sugar: press the matching data switch at tick 0 so
 	 * the cold-boot scan selects the requested rate.  Hold for 1 s of
@@ -124,6 +152,8 @@ int main(int argc, char **argv)
 		if (!ok)
 			log_printf("save failed (%s): %s\n", s->path, err);
 	}
+	if (trace_fp && trace_fp != stderr)
+		fclose(trace_fp);
 	emu_shutdown(&emu);
 	log_close();
 	return rc;

@@ -19,7 +19,11 @@ This document is the **single source of truth** for what this repository’s emu
 - Unit coverage includes serial RX idle behavior and IRQ latch persistence.
 - Unit coverage includes tape lifecycle (init/stop/status) without file I/O.
 - Unit coverage includes state I/O header validation (bad magic/version).
-- Unit coverage includes CPU opcode micro-tests (small fixed set).
+- Unit coverage includes CPU opcode micro-tests (small fixed set), including
+  the 8080's auxiliary-carry rules, the duplicate undocumented opcodes and
+  interrupt acknowledge timing.
+- Unit coverage includes the core's batch execution, RX interrupt, timer
+  line, TX buffer and trace line format.
 - E2E coverage includes `--help` / `--version` exit-0 checks and invalid flag handling.
 - Unit coverage includes persistence round-trip for state and RAM via temp files.
 - Unit coverage includes tape record/play round-trip with known transcript.
@@ -108,6 +112,22 @@ scan sees them pressed simultaneously.
 Unknown chord bytes are dropped silently.  Binary traffic that
 contains `0x10` should use `--pty` instead of `--serial-in stdin` to
 avoid the prefix machine eating bytes.
+
+## CPU trace
+
+- `--trace-cpu <file>` writes one line per instruction, before it executes,
+  to `<file>` (`-` for stderr):
+
+  ```text
+  <tick> PC=hhhh OP=hh A=hh F=hh BC=hhhh DE=hhhh HL=hhhh SP=hhhh
+  ```
+
+  `<tick>` is the emulated t-state count in decimal, `OP` the opcode at
+  `PC`, and `F` the flag byte as `PUSH PSW` stores it.
+- The trace is deterministic for a given ROM and input, so two builds (or
+  two implementations) can be compared with `diff`.
+- A trace grows by roughly 25 MB per emulated second; pair it with
+  `--run-ms`.
 
 ## Terminal sizing
 

@@ -92,10 +92,10 @@ V1-ROM-003 (SHOULD; Status: Planned): Documentation SHOULD include "known-good" 
 
 # CPU correctness and confidence
 
-V1-CPU-001 (MUST; Status: Planned): The emulator MUST implement the full Intel 8080 instruction set.
-V1-CPU-002 (MUST; Status: Planned): Flags behavior MUST match the 8080 specification.
+V1-CPU-001 (MUST; Status: Done): The emulator MUST implement the full Intel 8080 instruction set.
+V1-CPU-002 (MUST; Status: Done): Flags behavior MUST match the 8080 specification.
 V1-CPU-003 (SHOULD; Status: Planned): The repo SHOULD include an automated CPU regression test (e.g., exerciser binary + expected pass/fail transcript) runnable in CI.
-V1-CPU-004 (SHOULD; Status: Planned): A `--trace-cpu` or equivalent debug facility SHOULD exist for reporting bugs (at minimum: PC/opcode/logging with optional rate limiting).
+V1-CPU-004 (SHOULD; Status: Done): A `--trace-cpu` or equivalent debug facility SHOULD exist for reporting bugs (at minimum: PC/opcode/logging with optional rate limiting).  Delivered as `--trace-cpu <file>`; bound its size with `--run-ms`.
 
 # Hardware model and memory map
 
